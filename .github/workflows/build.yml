@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Pubblica gli installer in una pre-release
+        description: Pubblica gli installer in una release (serve per gli aggiornamenti)
         type: boolean
         default: true
 
@@ -57,17 +57,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
         working-directory: app
+      # Senza la chiave di firma degli aggiornamenti si compila lo stesso, ma senza file di update.
+      - name: Chiave aggiornamenti
+        id: updkey
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "Manca il secret TAURI_SIGNING_PRIVATE_KEY: build senza file di aggiornamento"
+            echo 'extra=--config {"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_OUTPUT"
+          else
+            echo "extra=" >> "$GITHUB_OUTPUT"
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           projectPath: app
-          args: ${{ matrix.args }}
-          # Solo da "Run workflow" con release attivo: installer in una pre-release.
+          args: ${{ matrix.args }} ${{ steps.updkey.outputs.extra }}
+          # Solo da "Run workflow" con release attivo: installer e latest.json in una release.
+          # Non e una pre-release, altrimenti l'aggiornamento automatico (releases/latest) non la vede.
           tagName: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'v__VERSION__' || '' }}
-          releaseName: GregCam v__VERSION__ (anteprima)
+          releaseName: GregCam v__VERSION__
           releaseBody: Versione di prova, non firmata. Su Windows SmartScreen puo avvisare, su Mac serve clic destro e Apri.
-          prerelease: true
+          prerelease: false
+          includeUpdaterJson: true
       - uses: actions/upload-artifact@v4
         with:
           name: GregCam-${{ matrix.platform }}

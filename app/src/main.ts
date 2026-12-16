@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { getVersion } from "@tauri-apps/api/app";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 type ControlId =
   | "auto_exposure_mode" | "exposure_time" | "gain" | "iris"
@@ -481,7 +484,64 @@ function scheduleReadAuto() {
   }
 }
 
+let pendingUpdate: Update | null = null;
+
+async function checkUpdates(manual: boolean) {
+  const info = $("update-info");
+  const install = $<HTMLButtonElement>("update-install");
+  const current = await getVersion().catch(() => "?");
+  if (manual) info.textContent = `Versione installata: ${current} · controllo in corso...`;
+  try {
+    pendingUpdate = await check();
+    if (pendingUpdate) {
+      info.textContent = `Versione installata: ${current} · disponibile la ${pendingUpdate.version}`;
+      install.hidden = false;
+      say(`È disponibile GregCam ${pendingUpdate.version}: installala da Preferenze`);
+    } else {
+      info.textContent = `Versione installata: ${current} · è la più recente`;
+      install.hidden = true;
+    }
+  } catch (e) {
+    info.textContent = `Versione installata: ${current}`;
+    if (manual) say(`Controllo aggiornamenti non riuscito: ${e}`, true);
+  }
+}
+
+async function installUpdate() {
+  if (!pendingUpdate) return;
+  const info = $("update-info");
+  const install = $<HTMLButtonElement>("update-install");
+  install.disabled = true;
+  let total = 0;
+  let done = 0;
+  try {
+    await pendingUpdate.downloadAndInstall((ev) => {
+      if (ev.event === "Started") total = ev.data.contentLength ?? 0;
+      if (ev.event === "Progress") {
+        done += ev.data.chunkLength;
+        info.textContent = total ? `Scaricamento ${Math.round((done / total) * 100)}%` : "Scaricamento...";
+      }
+      if (ev.event === "Finished") info.textContent = "Installazione...";
+    });
+    await relaunch();
+  } catch (e) {
+    say(`Aggiornamento non riuscito: ${e}`, true);
+    install.disabled = false;
+  }
+}
+
+function wireUpdates() {
+  const auto = $<HTMLInputElement>("pref-update-check");
+  auto.checked = localStorage.getItem("gregcam.updateCheck") !== "0";
+  auto.addEventListener("change", () => localStorage.setItem("gregcam.updateCheck", auto.checked ? "1" : "0"));
+  $("update-check").addEventListener("click", () => checkUpdates(true));
+  $("update-install").addEventListener("click", installUpdate);
+  getVersion().then((v) => ($("update-info").textContent = `Versione installata: ${v}`)).catch(() => {});
+  if (auto.checked) setTimeout(() => checkUpdates(false), 3000);
+}
+
 async function init() {
+  wireUpdates();
   wire();
   settings = await invoke<Settings>("get_settings");
   $<HTMLSelectElement>("pref-rewrite").value = String(settings.rewrite_interval_secs);

@@ -317,6 +317,8 @@ pub fn run() {
     let state = AppState(Arc::new(Mutex::new(Inner { store, active: HashMap::new(), controls_cache: HashMap::new() })));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
