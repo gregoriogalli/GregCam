@@ -311,11 +311,33 @@ pub fn set(camera_id: &str, id: ControlId, value: i64) -> Result<()> {
         Mapping::AutoFlag(t) => {
             let (current, _) = dev.read(t)?;
             let flags = if value != 0 { FLAG_AUTO } else { FLAG_MANUAL };
-            dev.write(t, current, flags)
+            dev.write(t, current, flags)?;
+            if value == 0 {
+                if let Ok((_, now)) = dev.read(t) {
+                    if now & FLAG_AUTO != 0 {
+                        return Err(Error::Os(format!(
+                            "la camera non accetta il manuale per {}",
+                            id.as_str()
+                        )));
+                    }
+                }
+            }
+            Ok(())
         }
         Mapping::Value(t) => {
             // Scrivere un valore implica il manuale, come fanno le app native.
-            dev.write(t, value as i32, FLAG_MANUAL)
+            dev.write(t, value as i32, FLAG_MANUAL)?;
+            // Alcune webcam rispondono S_OK ma ignorano il valore (es. tornano
+            // subito in automatico): lo verifichiamo rileggendo.
+            if let Ok((now, flags)) = dev.read(t) {
+                if now as i64 != value && flags & FLAG_AUTO != 0 {
+                    return Err(Error::Os(format!(
+                        "la camera ha ignorato il valore di {} e resta in automatico",
+                        id.as_str()
+                    )));
+                }
+            }
+            Ok(())
         }
     }
 }
