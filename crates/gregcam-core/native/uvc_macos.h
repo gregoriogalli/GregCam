@@ -30,3 +30,15 @@ int gc_list(gc_camera *out, int max);
 // 0x83 GET_MAX, 0x84 GET_RES, 0x86 GET_INFO, 0x87 GET_DEF.
 int gc_request(uint32_t location, uint8_t request, uint8_t unit, uint8_t selector, void *data,
                uint16_t length);
+
+// Deve restare identica alla struct `GcMode` in src/backend/macos.rs.
+typedef struct {
+    uint16_t width;
+    uint16_t height;
+    uint32_t min_interval;  // in unita da 100 ns (0 = sconosciuto)
+    char format[8];         // "YUY2", "MJPG", "H264"...
+} gc_mode;
+
+// Legge i modi video dai descrittori Video Streaming del dispositivo.
+// Restituisce il numero di modi trovati o < 0.
+int gc_modes(uint32_t location, gc_mode *out, int max);

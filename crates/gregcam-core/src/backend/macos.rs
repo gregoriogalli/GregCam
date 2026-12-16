@@ -256,3 +256,35 @@ mod tests {
         assert_eq!(decode(uvc(ControlId::Tilt), &d), 7200);
     }
 }
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct GcMode {
+    width: u16,
+    height: u16,
+    min_interval: u32,
+    format: [c_char; 8],
+}
+
+extern "C" {
+    fn gc_modes(location: u32, out: *mut GcMode, max: c_int) -> c_int;
+}
+
+pub fn video_modes(camera_id: &str) -> Result<Vec<crate::VideoMode>> {
+    let loc = location(camera_id)?;
+    let mut buf: Vec<GcMode> = vec![unsafe { std::mem::zeroed() }; 256];
+    let n = unsafe { gc_modes(loc, buf.as_mut_ptr(), buf.len() as c_int) };
+    if n < 0 {
+        return Err(Error::CameraNotFound(camera_id.into()));
+    }
+    buf.truncate(n as usize);
+    Ok(buf
+        .iter()
+        .map(|m| crate::VideoMode {
+            width: m.width as u32,
+            height: m.height as u32,
+            fps: (m.min_interval > 0).then(|| 10_000_000f32 / m.min_interval as f32),
+            format: cstring(&m.format),
+        })
+        .collect())
+}

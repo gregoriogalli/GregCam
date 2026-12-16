@@ -2,7 +2,7 @@
 //! riapplica i profili quando la camera ricompare, il computer si risveglia o
 //! scatta il timer di riscrittura.
 
-use gregcam_core::{self as core, profile::Settings, CameraInfo, ControlId, ControlInfo, Profile, ProfileStore};
+use gregcam_core::{self as core, profile::Settings, translate, CameraInfo, ControlId, ControlInfo, Profile, ProfileStore, VideoMode};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -16,6 +16,22 @@ struct Inner {
     store: ProfileStore,
     /// Profilo attivo per camera: quello da riapplicare.
     active: HashMap<String, String>,
+    /// Ultimi controlli letti per camera: servono a tradurre i valori
+    /// sulla camera collegata senza rileggere tutto a ogni movimento.
+    controls_cache: HashMap<String, Vec<ControlInfo>>,
+}
+
+impl Inner {
+    fn partner(&self, camera_id: &str) -> Option<String> {
+        let (a, b) = self.store.settings.linked_cameras.as_ref()?;
+        if a == camera_id {
+            Some(b.clone())
+        } else if b == camera_id {
+            Some(a.clone())
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -38,13 +54,77 @@ async fn list_cameras() -> CmdResult<Vec<CameraInfo>> {
 }
 
 #[tauri::command]
-async fn get_controls(camera_id: String) -> CmdResult<Vec<ControlInfo>> {
-    blocking(move || core::controls(&camera_id)).await
+async fn get_controls(state: State<'_, AppState>, camera_id: String) -> CmdResult<Vec<ControlInfo>> {
+    let cam = camera_id.clone();
+    let controls = blocking(move || core::controls(&cam)).await?;
+    state.0.lock().unwrap().controls_cache.insert(camera_id, controls.clone());
+    Ok(controls)
 }
 
 #[tauri::command]
-async fn set_control(camera_id: String, control: ControlId, value: i64) -> CmdResult<()> {
-    blocking(move || core::set(&camera_id, control, value)).await
+async fn get_video_modes(camera_id: String) -> CmdResult<Vec<VideoMode>> {
+    blocking(move || core::video_modes(&camera_id)).await
+}
+
+/// Scrive un controllo e, se la camera e collegata a un'altra, scrive il
+/// valore tradotto anche su quella. Un errore sulla camera collegata non
+/// blocca la prima: viene restituito come avviso.
+#[tauri::command]
+async fn set_control(state: State<'_, AppState>, camera_id: String, control: ControlId, value: i64) -> CmdResult<Option<String>> {
+    let cam = camera_id.clone();
+    blocking(move || core::set(&cam, control, value)).await?;
+
+    let (partner, src_info, dst_info) = {
+        let inner = state.0.lock().unwrap();
+        let Some(partner) = inner.partner(&camera_id) else { return Ok(None) };
+        let src = inner.controls_cache.get(&camera_id).and_then(|c| c.iter().find(|i| i.id == control).cloned());
+        let dst = inner.controls_cache.get(&partner).and_then(|c| c.iter().find(|i| i.id == control).cloned());
+        (partner, src, dst)
+    };
+    let dst_info = match dst_info {
+        Some(d) => Some(d),
+        None => {
+            let p = partner.clone();
+            let controls = blocking(move || core::controls(&p)).await.ok();
+            let found = controls.as_ref().and_then(|c| c.iter().find(|i| i.id == control).cloned());
+            if let Some(c) = controls {
+                state.0.lock().unwrap().controls_cache.insert(partner.clone(), c);
+            }
+            found
+        }
+    };
+    let (Some(src), Some(dst)) = (src_info, dst_info) else { return Ok(None) };
+    if dst.read_only {
+        return Ok(None);
+    }
+    let Some(mapped) = translate::translate(&src, value, &dst) else { return Ok(None) };
+    let result = blocking(move || core::set(&partner, control, mapped)).await;
+    Ok(result.err().map(|e| format!("Camera collegata: {e}")))
+}
+
+/// Copia i valori di `from` su `to`, tradotti. Restituisce gli errori.
+#[tauri::command]
+async fn copy_from(from: String, to: String) -> CmdResult<Vec<String>> {
+    blocking(move || {
+        let (_, errors) = core::copy_values(&from, &to)?;
+        Ok(errors.into_iter().map(|(id, e)| format!("{}: {e}", id.as_str())).collect())
+    })
+    .await
+}
+
+/// Collega `camera_id` a `other` (o scollega con None). Al collegamento la
+/// seconda camera prende subito i valori della prima.
+#[tauri::command]
+async fn set_link(state: State<'_, AppState>, camera_id: String, other: Option<String>) -> CmdResult<Vec<String>> {
+    {
+        let mut inner = state.0.lock().unwrap();
+        inner.store.settings.linked_cameras = other.clone().map(|o| (camera_id.clone(), o));
+        inner.store.save().map_err(err)?;
+    }
+    match other {
+        Some(o) => copy_from(camera_id, o).await,
+        None => Ok(vec![]),
+    }
 }
 
 /// Riporta tutti i controlli ai valori di fabbrica della camera.
@@ -145,7 +225,9 @@ fn get_settings(state: State<AppState>) -> Settings {
 #[tauri::command]
 fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> CmdResult<()> {
     let mut inner = state.0.lock().unwrap();
-    inner.store.settings = settings.clone();
+    // Il collegamento tra camere si cambia solo con set_link.
+    let linked = inner.store.settings.linked_cameras.clone();
+    inner.store.settings = Settings { linked_cameras: linked, ..settings.clone() };
     if let Some(tray) = app.tray_by_id("main") {
         tray.set_visible(!settings.hide_tray_icon).ok();
     }
@@ -232,7 +314,7 @@ fn show_main(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = ProfileStore::load().unwrap_or_default();
-    let state = AppState(Arc::new(Mutex::new(Inner { store, active: HashMap::new() })));
+    let state = AppState(Arc::new(Mutex::new(Inner { store, active: HashMap::new(), controls_cache: HashMap::new() })));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
@@ -243,7 +325,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_cameras,
             get_controls,
+            get_video_modes,
             set_control,
+            copy_from,
+            set_link,
             reset_defaults,
             list_profiles,
             save_profile,

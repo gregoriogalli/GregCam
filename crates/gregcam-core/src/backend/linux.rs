@@ -307,3 +307,109 @@ pub fn set(camera_id: &str, id: ControlId, value: i64) -> Result<()> {
     unsafe { vidioc_s_ctrl(file.as_raw_fd(), &mut c) }.map_err(|e| os_err(&path, e))?;
     Ok(())
 }
+
+#[repr(C)]
+#[derive(Default)]
+struct V4l2Fmtdesc {
+    index: u32,
+    type_: u32,
+    flags: u32,
+    description: [u8; 32],
+    pixelformat: u32,
+    mbus_code: u32,
+    reserved: [u32; 3],
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct V4l2Frmsizeenum {
+    index: u32,
+    pixel_format: u32,
+    type_: u32,
+    // unione: discrete {width, height} oppure stepwise {min_w, max_w, step_w, min_h, max_h, step_h}
+    data: [u32; 6],
+    reserved: [u32; 2],
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct V4l2Frmivalenum {
+    index: u32,
+    pixel_format: u32,
+    width: u32,
+    height: u32,
+    type_: u32,
+    // unione: discrete {num, den} oppure stepwise {min, max, step} come frazioni
+    data: [u32; 6],
+    reserved: [u32; 2],
+}
+
+const _: () = assert!(std::mem::size_of::<V4l2Fmtdesc>() == 64);
+const _: () = assert!(std::mem::size_of::<V4l2Frmsizeenum>() == 44);
+const _: () = assert!(std::mem::size_of::<V4l2Frmivalenum>() == 52);
+
+nix::ioctl_readwrite!(vidioc_enum_fmt, b'V', 2, V4l2Fmtdesc);
+nix::ioctl_readwrite!(vidioc_enum_framesizes, b'V', 74, V4l2Frmsizeenum);
+nix::ioctl_readwrite!(vidioc_enum_frameintervals, b'V', 75, V4l2Frmivalenum);
+
+const V4L2_BUF_TYPE_VIDEO_CAPTURE: u32 = 1;
+const V4L2_FRMSIZE_TYPE_DISCRETE: u32 = 1;
+const V4L2_FRMIVAL_TYPE_DISCRETE: u32 = 1;
+
+fn fourcc(code: u32) -> String {
+    let b = code.to_le_bytes();
+    String::from_utf8_lossy(&b).trim().to_string()
+}
+
+fn max_fps(file: &File, pixel_format: u32, width: u32, height: u32) -> Option<f32> {
+    let mut best: Option<f32> = None;
+    for index in 0..64 {
+        let mut iv = V4l2Frmivalenum { index, pixel_format, width, height, ..Default::default() };
+        if unsafe { vidioc_enum_frameintervals(file.as_raw_fd(), &mut iv) }.is_err() {
+            break;
+        }
+        // Intervallo minimo = fps massimi. Per stepwise il minimo e nei primi due campi.
+        let (num, den) = (iv.data[0], iv.data[1]);
+        if num > 0 {
+            let fps = den as f32 / num as f32;
+            best = Some(best.map_or(fps, |b: f32| b.max(fps)));
+        }
+        if iv.type_ != V4L2_FRMIVAL_TYPE_DISCRETE {
+            break;
+        }
+    }
+    best
+}
+
+pub fn video_modes(camera_id: &str) -> Result<Vec<crate::VideoMode>> {
+    let path = resolve(camera_id)?;
+    let file = open(&path)?;
+    let mut modes = Vec::new();
+    for fmt_index in 0..32 {
+        let mut f = V4l2Fmtdesc { index: fmt_index, type_: V4L2_BUF_TYPE_VIDEO_CAPTURE, ..Default::default() };
+        if unsafe { vidioc_enum_fmt(file.as_raw_fd(), &mut f) }.is_err() {
+            break;
+        }
+        for size_index in 0..64 {
+            let mut s = V4l2Frmsizeenum { index: size_index, pixel_format: f.pixelformat, ..Default::default() };
+            if unsafe { vidioc_enum_framesizes(file.as_raw_fd(), &mut s) }.is_err() {
+                break;
+            }
+            let (w, h) = if s.type_ == V4L2_FRMSIZE_TYPE_DISCRETE {
+                (s.data[0], s.data[1])
+            } else {
+                (s.data[1], s.data[4]) // stepwise/continuous: massimi
+            };
+            modes.push(crate::VideoMode {
+                width: w,
+                height: h,
+                fps: max_fps(&file, f.pixelformat, w, h),
+                format: fourcc(f.pixelformat),
+            });
+            if s.type_ != V4L2_FRMSIZE_TYPE_DISCRETE {
+                break;
+            }
+        }
+    }
+    Ok(modes)
+}

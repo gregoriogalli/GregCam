@@ -9,9 +9,10 @@ mod demo;
 mod error;
 pub mod model;
 pub mod profile;
+pub mod translate;
 
 pub use error::{Error, Result};
-pub use model::{CameraInfo, ControlId, ControlInfo, ControlKind, MenuOption, Unit};
+pub use model::{best_mode, CameraInfo, ControlId, ControlInfo, ControlKind, MenuOption, Unit, VideoMode};
 pub use profile::{Profile, ProfileStore};
 
 /// Elenca le webcam collegate.
@@ -25,22 +26,40 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
 
 /// Elenca i controlli supportati dalla camera, con valori e limiti attuali.
 pub fn controls(camera_id: &str) -> Result<Vec<ControlInfo>> {
-    if camera_id == demo::ID {
-        return Ok(demo::controls());
+    if demo::is_demo(camera_id) {
+        return Ok(demo::controls(camera_id));
     }
     backend::controls(camera_id)
 }
 
+/// Elenca i modi video (risoluzione, fps, formato) dichiarati dalla camera.
+pub fn video_modes(camera_id: &str) -> Result<Vec<VideoMode>> {
+    if demo::is_demo(camera_id) {
+        return Ok(demo::video_modes());
+    }
+    backend::video_modes(camera_id)
+}
+
+/// Copia i valori attuali di `from` su `to`, traducendoli tra range e unita
+/// diverse. Restituisce i valori scritti e gli errori per controllo.
+pub fn copy_values(from: &str, to: &str) -> Result<(std::collections::BTreeMap<ControlId, i64>, Vec<(ControlId, Error)>)> {
+    let src = controls(from)?;
+    let dst = controls(to)?;
+    let values = translate::translate_all(&src, &dst);
+    let errors = apply(to, &values)?;
+    Ok((values, errors))
+}
+
 pub fn get(camera_id: &str, id: ControlId) -> Result<i64> {
-    if camera_id == demo::ID {
-        return demo::get(id);
+    if demo::is_demo(camera_id) {
+        return demo::get(camera_id, id);
     }
     backend::get(camera_id, id)
 }
 
 pub fn set(camera_id: &str, id: ControlId, value: i64) -> Result<()> {
-    if camera_id == demo::ID {
-        return demo::set(id, value);
+    if demo::is_demo(camera_id) {
+        return demo::set(camera_id, id, value);
     }
     backend::set(camera_id, id, value)
 }
@@ -67,7 +86,7 @@ pub fn apply<'a>(
             continue;
         }
         if let Some(auto) = id.governed_by() {
-            if is_auto_on(auto, written.get(&auto).copied(), &available) {
+            if is_auto_on(auto, id, written.get(&auto).copied(), &available) {
                 continue;
             }
         }
@@ -82,21 +101,25 @@ pub fn apply<'a>(
     Ok(errors)
 }
 
-/// True se l'interruttore automatico `auto` risulta acceso.
-fn is_auto_on(auto: ControlId, written: Option<i64>, available: &[ControlInfo]) -> bool {
+/// True se l'interruttore automatico `auto` impedisce di scrivere `manual`.
+fn is_auto_on(auto: ControlId, manual: ControlId, written: Option<i64>, available: &[ControlInfo]) -> bool {
     let Some(info) = available.iter().find(|c| c.id == auto) else {
         return false;
     };
     let value = written.unwrap_or(info.value);
     match auto {
-        ControlId::AutoExposureMode => match &info.kind {
-            ControlKind::Menu { options, .. } => options
-                .iter()
-                .find(|o| o.value == value)
-                .map(|o| o.key == "auto")
-                .unwrap_or(false),
-            _ => false,
-        },
+        ControlId::AutoExposureMode => {
+            let key = match &info.kind {
+                ControlKind::Menu { options, .. } => options.iter().find(|o| o.value == value).map(|o| o.key.as_str()),
+                _ => None,
+            };
+            match (key, manual) {
+                (Some("auto"), _) => true,
+                (Some("aperture_priority"), ControlId::ExposureTime) => true,
+                (Some("shutter_priority"), ControlId::Iris) => true,
+                _ => false,
+            }
+        }
         _ => value != 0,
     }
 }

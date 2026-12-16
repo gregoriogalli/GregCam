@@ -202,3 +202,31 @@ mod tests {
         }
     }
 }
+
+/// Un modo video dichiarato dalla camera.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct VideoMode {
+    pub width: u32,
+    pub height: u32,
+    /// Fotogrammi al secondo massimi per questa risoluzione, se noti.
+    pub fps: Option<f32>,
+    /// Formato dei pixel: "MJPEG", "YUYV", "H264"...
+    pub format: String,
+}
+
+/// Il modo con piu pixel; a parita, quello con piu fotogrammi al secondo.
+pub fn best_mode(modes: &[VideoMode]) -> Option<VideoMode> {
+    modes
+        .iter()
+        .max_by(|a, b| {
+            let pa = a.width as u64 * a.height as u64;
+            let pb = b.width as u64 * b.height as u64;
+            pa.cmp(&pb).then(
+                a.fps
+                    .unwrap_or(0.0)
+                    .partial_cmp(&b.fps.unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+        })
+        .cloned()
+}

@@ -23,7 +23,8 @@ interface Control {
 }
 interface Camera { id: string; name: string; vendor_id: number | null; product_id: number | null }
 interface Profile { name: string; camera_id: string; values: Record<string, number>; load_at_start: boolean }
-interface Settings { rewrite_interval_secs: number; read_auto_interval_secs: number; hide_tray_icon: boolean }
+interface Settings { rewrite_interval_secs: number; read_auto_interval_secs: number; hide_tray_icon: boolean; linked_cameras: [string, string] | null }
+interface VideoMode { width: number; height: number; fps: number | null; format: string }
 
 const LABELS: Record<ControlId, string> = {
   auto_exposure_mode: "Modo",
@@ -73,7 +74,7 @@ const status = $("status");
 
 let cameras: Camera[] = [];
 let controls: Control[] = [];
-let settings: Settings = { rewrite_interval_secs: 0, read_auto_interval_secs: 0, hide_tray_icon: false };
+let settings: Settings = { rewrite_interval_secs: 0, read_auto_interval_secs: 0, hide_tray_icon: false, linked_cameras: null };
 let readAutoTimer: number | undefined;
 let statusTimer: number | undefined;
 
@@ -122,8 +123,9 @@ function lockedByAuto(id: ControlId): boolean {
 
 async function write(c: Control, value: number) {
   try {
-    await invoke("set_control", { cameraId: currentCamera(), control: c.id, value });
+    const warning = await invoke<string | null>("set_control", { cameraId: currentCamera(), control: c.id, value });
     c.value = value;
+    if (warning) say(warning, true);
     if (c.id === "auto_exposure_mode" || c.id === "white_balance_auto" || c.id === "focus_auto") {
       await loadControls(); // cambia cosa e modificabile
     }
@@ -267,7 +269,67 @@ async function loadCameras() {
     "Nessuna webcam regolabile trovata. Collega una webcam USB. Su Mac la camera interna e quella dello Studio Display non espongono controlli hardware.";
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.style.display = cameras.length ? "" : "none"));
   if (cameras.some((c) => c.id === previous)) cameraSelect.value = previous;
-  await Promise.all([loadControls(), loadProfiles()]);
+  await onCameraChanged();
+}
+
+async function onCameraChanged() {
+  renderOtherCameras();
+  await Promise.all([loadControls(), loadProfiles(), loadCameraInfo()]);
+}
+
+function modeLabel(m: VideoMode): string {
+  const fps = m.fps ? ` · ${Math.round(m.fps)} fps` : "";
+  const fmt = m.format ? ` (${m.format})` : "";
+  return `${m.width}×${m.height}${fps}${fmt}`;
+}
+
+async function loadCameraInfo() {
+  const info = $("camera-info");
+  info.textContent = "";
+  if (!currentCamera()) return;
+  const parts: string[] = [];
+  try {
+    const modes = await invoke<VideoMode[]>("get_video_modes", { cameraId: currentCamera() });
+    if (modes.length) {
+      const area = (m: VideoMode) => m.width * m.height;
+      const best = modes.reduce((a, b) => (area(b) > area(a) || (area(b) === area(a) && (b.fps ?? 0) > (a.fps ?? 0)) ? b : a));
+      parts.push(`Risoluzione massima ${modeLabel(best)}`);
+      info.title = [...new Set(modes.map(modeLabel))].join("\n");
+    }
+  } catch {
+    /* non tutte le camere dichiarano i formati */
+  }
+  const partner = linkedPartner();
+  if (partner) parts.push(`Collegata a ${cameras.find((c) => c.id === partner)?.name ?? "un'altra camera"}`);
+  info.textContent = parts.join(" · ");
+}
+
+function linkedPartner(): string | null {
+  const l = settings.linked_cameras;
+  if (!l) return null;
+  if (l[0] === currentCamera()) return l[1];
+  if (l[1] === currentCamera()) return l[0];
+  return null;
+}
+
+function renderOtherCameras() {
+  const card = $("other-cameras");
+  const others = cameras.filter((c) => c.id !== currentCamera());
+  card.hidden = others.length === 0;
+  const select = $<HTMLSelectElement>("other-camera");
+  const keep = select.value;
+  select.replaceChildren(
+    ...others.map((c) => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name;
+      return o;
+    }),
+  );
+  const partner = linkedPartner();
+  if (partner && others.some((c) => c.id === partner)) select.value = partner;
+  else if (others.some((c) => c.id === keep)) select.value = keep;
+  $<HTMLInputElement>("link-cameras").checked = !!partner && select.value === partner;
 }
 
 async function loadProfiles() {
@@ -304,7 +366,30 @@ function wire() {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === b.dataset.tab));
     }),
   );
-  cameraSelect.addEventListener("change", () => Promise.all([loadControls(), loadProfiles()]));
+  cameraSelect.addEventListener("change", onCameraChanged);
+  $<HTMLSelectElement>("other-camera").addEventListener("change", renderOtherCameras);
+  $("copy-from").addEventListener("click", async () => {
+    const from = $<HTMLSelectElement>("other-camera").value;
+    try {
+      const errors = await invoke<string[]>("copy_from", { from, to: currentCamera() });
+      reportErrors(errors, "Valori copiati");
+      await loadControls();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $<HTMLInputElement>("link-cameras").addEventListener("change", async (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    const other = $<HTMLSelectElement>("other-camera").value;
+    try {
+      const errors = await invoke<string[]>("set_link", { cameraId: currentCamera(), other: on ? other : null });
+      settings.linked_cameras = on ? [currentCamera(), other] : null;
+      reportErrors(errors, on ? "Camere collegate: l'altra ha preso i valori di questa" : "Camere scollegate");
+      await loadCameraInfo();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
   $("refresh").addEventListener("click", loadCameras);
 
   const list = $<HTMLSelectElement>("profile-list");

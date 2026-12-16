@@ -11,6 +11,7 @@
       <select id="camera" aria-label="Camera"></select>
       <button id="refresh" class="icon" title="Aggiorna elenco camere" aria-label="Aggiorna">⟳</button>
     </header>
+    <div id="camera-info" class="camera-info"></div>
     <nav id="tabs" role="tablist">
       <button data-tab="image" class="active" role="tab">Immagine</button>
       <button data-tab="optics" role="tab">Ottica</button>
@@ -40,6 +41,15 @@
             <button id="profile-save" class="primary">Salva</button>
           </div>
           <p class="hint">Salva i valori che la camera sta usando adesso.</p>
+        </div>
+        <div class="card" id="other-cameras">
+          <h2>Altre camere</h2>
+          <div class="row">
+            <select id="other-camera" aria-label="Altra camera"></select>
+            <button id="copy-from">Copia da questa</button>
+          </div>
+          <label class="check"><input type="checkbox" id="link-cameras" /> Collega: ogni modifica vale per tutte e due</label>
+          <p class="hint">I valori vengono tradotti: stessi kelvin e stessi tempi di esposizione, le altre regolazioni in proporzione rispetto al valore di fabbrica di ciascuna camera. Due sensori diversi non danno mai un'immagine identica: rifinisci a occhio.</p>
         </div>
         <div class="card">
           <h2>Valori di fabbrica</h2>

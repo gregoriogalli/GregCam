@@ -6,6 +6,8 @@
 //!   gregcam set <camera> <controllo> <valore>
 //!   gregcam apply <camera> <profilo>
 //!   gregcam json <camera>
+//!   gregcam modes <camera>
+//!   gregcam copy <da> <a>
 
 use gregcam_core::{self as core, ControlId, ControlKind, ProfileStore};
 use std::process::ExitCode;
@@ -13,7 +15,7 @@ use std::process::ExitCode;
 fn usage() -> ExitCode {
     eprintln!(
         "uso:\n  gregcam list\n  gregcam controls <camera>\n  gregcam get <camera> <controllo>\n  \
-         gregcam set <camera> <controllo> <valore>\n  gregcam apply <camera> <profilo>\n  gregcam json <camera>\n\n\
+         gregcam set <camera> <controllo> <valore>\n  gregcam apply <camera> <profilo>\n  gregcam json <camera>\n  gregcam modes <camera>\n  gregcam copy <da> <a>\n\n\
          <camera> e l'id mostrato da `list` oppure il suo numero (0, 1, ...)"
     );
     ExitCode::from(2)
@@ -70,6 +72,26 @@ fn run(args: &[String]) -> Result<(), String> {
             let cam = resolve_camera(cam)?;
             let controls = core::controls(&cam).map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&controls).unwrap());
+        }
+        ["modes", cam] => {
+            let cam = resolve_camera(cam)?;
+            let modes = core::video_modes(&cam).map_err(|e| e.to_string())?;
+            if let Some(b) = core::best_mode(&modes) {
+                println!("Massima: {}x{} {} fps {}", b.width, b.height, b.fps.map(|f| format!("{f:.0}")).unwrap_or("?".into()), b.format);
+            }
+            for m in modes {
+                println!("  {:>5}x{:<5} {:>5} fps  {}", m.width, m.height, m.fps.map(|f| format!("{f:.0}")).unwrap_or("?".into()), m.format);
+            }
+        }
+        ["copy", from, to] => {
+            let (from, to) = (resolve_camera(from)?, resolve_camera(to)?);
+            let (values, errors) = core::copy_values(&from, &to).map_err(|e| e.to_string())?;
+            for (id, v) in values {
+                println!("{:<28} {v}", id.as_str());
+            }
+            for (id, e) in errors {
+                eprintln!("{}: {e}", id.as_str());
+            }
         }
         ["get", cam, ctl] => {
             let cam = resolve_camera(cam)?;

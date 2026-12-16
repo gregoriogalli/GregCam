@@ -341,3 +341,73 @@ pub fn set(camera_id: &str, id: ControlId, value: i64) -> Result<()> {
         }
     }
 }
+
+/// Modi video dal pin di cattura: IAMStreamConfig::GetStreamCaps.
+pub fn video_modes(camera_id: &str) -> Result<Vec<crate::VideoMode>> {
+    use windows::Win32::Media::DirectShow::{IAMStreamConfig, IPin, PINDIR_OUTPUT};
+    use windows::Win32::Media::MediaFoundation::{
+        AM_MEDIA_TYPE, FORMAT_VideoInfo, FORMAT_VideoInfo2, VIDEOINFOHEADER, VIDEOINFOHEADER2,
+    };
+    use windows::Win32::System::Com::CoTaskMemFree;
+
+    let dev = find(camera_id)?;
+    let mut modes = Vec::new();
+    unsafe {
+        let pins = dev.filter.EnumPins().map_err(os)?;
+        loop {
+            let mut slot: [Option<IPin>; 1] = [None];
+            let mut fetched = 0u32;
+            if pins.Next(&mut slot, Some(&mut fetched)).is_err() || fetched == 0 {
+                break;
+            }
+            let Some(pin) = slot[0].take() else { break };
+            if pin.QueryDirection().ok() != Some(PINDIR_OUTPUT) {
+                continue;
+            }
+            let Ok(config) = pin.cast::<IAMStreamConfig>() else { continue };
+            let (mut count, mut size) = (0i32, 0i32);
+            if config.GetNumberOfCapabilities(&mut count, &mut size).is_err() {
+                continue;
+            }
+            let mut caps = vec![0u8; size.max(128) as usize];
+            for i in 0..count {
+                let mut mt: *mut AM_MEDIA_TYPE = std::ptr::null_mut();
+                if config.GetStreamCaps(i, &mut mt, caps.as_mut_ptr()).is_err() || mt.is_null() {
+                    continue;
+                }
+                let m = &*mt;
+                let parsed = if m.formattype == FORMAT_VideoInfo && !m.pbFormat.is_null()
+                    && m.cbFormat as usize >= std::mem::size_of::<VIDEOINFOHEADER>()
+                {
+                    let v = &*(m.pbFormat as *const VIDEOINFOHEADER);
+                    Some((v.bmiHeader.biWidth, v.bmiHeader.biHeight, v.AvgTimePerFrame))
+                } else if m.formattype == FORMAT_VideoInfo2 && !m.pbFormat.is_null()
+                    && m.cbFormat as usize >= std::mem::size_of::<VIDEOINFOHEADER2>()
+                {
+                    let v = &*(m.pbFormat as *const VIDEOINFOHEADER2);
+                    Some((v.bmiHeader.biWidth, v.bmiHeader.biHeight, v.AvgTimePerFrame))
+                } else {
+                    None
+                };
+                if let Some((w, h, avg)) = parsed {
+                    // Il sottotipo video ha il FourCC nei primi 4 byte del GUID.
+                    let fourcc = String::from_utf8_lossy(&m.subtype.data1.to_le_bytes()).trim().to_string();
+                    modes.push(crate::VideoMode {
+                        width: w.unsigned_abs(),
+                        height: h.unsigned_abs(),
+                        fps: (avg > 0).then(|| (10_000_000f64 / avg as f64) as f32),
+                        format: fourcc,
+                    });
+                }
+                if !m.pbFormat.is_null() {
+                    CoTaskMemFree(Some(m.pbFormat as *const _));
+                }
+                // Rilascia l'eventuale IUnknown del media type, poi la struttura.
+                std::mem::ManuallyDrop::drop(&mut (*mt).pUnk);
+                CoTaskMemFree(Some(mt as *const _));
+            }
+            break; // il primo pin di uscita e quello di cattura
+        }
+    }
+    Ok(modes)
+}

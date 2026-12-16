@@ -26,6 +26,9 @@ pub struct Settings {
     pub read_auto_interval_secs: u64,
     #[serde(default)]
     pub hide_tray_icon: bool,
+    /// Due camere collegate: ogni modifica a una viene tradotta sull'altra.
+    #[serde(default)]
+    pub linked_cameras: Option<(String, String)>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
