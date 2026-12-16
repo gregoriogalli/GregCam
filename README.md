@@ -55,3 +55,8 @@ Le build per i tre sistemi le fa GitHub Actions a ogni push (`.github/workflows/
 Prima versione. I tre backend compilano e l'interfaccia gira con la camera dimostrativa, ma nessuno è ancora stato provato con una webcam vera.
 
 Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca (LED e riduzione rumore Logitech), camera virtuale con correzioni software per la camera interna dei Mac.
+
+## Licenza
+
+GregCam è di Gregorio Galli ed è distribuita con licenza [Apache 2.0](LICENSE).
+Chi la ridistribuisce, anche modificata, deve conservare il file [NOTICE](NOTICE) e citare Gregorio Galli come autore originale.

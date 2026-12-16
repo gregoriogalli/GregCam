@@ -5,6 +5,7 @@ members = ["crates/gregcam-core", "crates/gregcam-cli", "app/src-tauri"]
 [workspace.package]
 version = "0.2.1"
 edition = "2021"
+license = "Apache-2.0"
 authors = ["Gregorio Galli"]
 
 [workspace.dependencies]
