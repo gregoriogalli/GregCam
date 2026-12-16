@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "gregcam-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gregcam-core",
  "serde",
@@ -1122,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "gregcam-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gregcam-core",
  "serde_json",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "gregcam-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
  "dirs 7.0.0",
