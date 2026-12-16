@@ -1,0 +1,29 @@
+[package]
+name = "gregcam-core"
+description = "Lettura e scrittura dei controlli hardware delle webcam (UVC) su macOS, Windows e Linux"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+dirs = "7"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+nix = { version = "0.32", features = ["ioctl"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.101", features = [
+  "Win32_Foundation",
+  "Win32_Media_DirectShow",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_Ole",
+] }
+
+
+[build-dependencies]
+cc = "1"

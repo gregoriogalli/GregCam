@@ -1,0 +1,146 @@
+//! Profili: insiemi di valori salvati per una camera, in un file JSON nella
+//! cartella di configurazione dell'utente.
+
+use crate::{ControlId, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Profile {
+    pub name: String,
+    pub camera_id: String,
+    pub values: BTreeMap<ControlId, i64>,
+    /// Da applicare all'avvio e ogni volta che la camera ricompare.
+    #[serde(default)]
+    pub load_at_start: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Settings {
+    /// Ogni quanti secondi riscrivere i valori del profilo attivo (0 = mai).
+    #[serde(default)]
+    pub rewrite_interval_secs: u64,
+    /// Ogni quanti secondi rileggere i valori in automatico (0 = mai).
+    #[serde(default)]
+    pub read_auto_interval_secs: u64,
+    #[serde(default)]
+    pub hide_tray_icon: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProfileStore {
+    #[serde(default)]
+    pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(skip)]
+    path: Option<PathBuf>,
+}
+
+impl ProfileStore {
+    pub fn default_path() -> PathBuf {
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("GregCam")
+            .join("profiles.json")
+    }
+
+    pub fn load() -> Result<Self> {
+        Self::load_from(Self::default_path())
+    }
+
+    pub fn load_from(path: PathBuf) -> Result<Self> {
+        let mut store: ProfileStore = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => ProfileStore::default(),
+            Err(e) => return Err(e.into()),
+        };
+        store.path = Some(path);
+        Ok(store)
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = self.path.clone().unwrap_or_else(Self::default_path);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(tmp, path)?;
+        Ok(())
+    }
+
+    pub fn for_camera<'a>(&'a self, camera_id: &'a str) -> impl Iterator<Item = &'a Profile> + 'a {
+        self.profiles.iter().filter(move |p| p.camera_id == camera_id)
+    }
+
+    /// Il profilo da caricare all'avvio per questa camera, se c'e.
+    pub fn startup_profile<'a>(&'a self, camera_id: &'a str) -> Option<&'a Profile> {
+        self.for_camera(camera_id).find(|p| p.load_at_start)
+    }
+
+    /// Inserisce o sostituisce (stesso nome e stessa camera).
+    pub fn upsert(&mut self, profile: Profile) {
+        if profile.load_at_start {
+            for p in self.profiles.iter_mut().filter(|p| p.camera_id == profile.camera_id) {
+                p.load_at_start = false;
+            }
+        }
+        match self
+            .profiles
+            .iter_mut()
+            .find(|p| p.camera_id == profile.camera_id && p.name == profile.name)
+        {
+            Some(existing) => *existing = profile,
+            None => self.profiles.push(profile),
+        }
+    }
+
+    pub fn remove(&mut self, camera_id: &str, name: &str) -> bool {
+        let before = self.profiles.len();
+        self.profiles.retain(|p| !(p.camera_id == camera_id && p.name == name));
+        before != self.profiles.len()
+    }
+
+    pub fn set_load_at_start(&mut self, camera_id: &str, name: Option<&str>) {
+        for p in self.profiles.iter_mut().filter(|p| p.camera_id == camera_id) {
+            p.load_at_start = Some(p.name.as_str()) == name;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile(name: &str, start: bool) -> Profile {
+        Profile {
+            name: name.into(),
+            camera_id: "cam".into(),
+            values: BTreeMap::from([(ControlId::Brightness, 10)]),
+            load_at_start: start,
+        }
+    }
+
+    #[test]
+    fn only_one_startup_profile_per_camera() {
+        let mut s = ProfileStore::default();
+        s.upsert(profile("a", true));
+        s.upsert(profile("b", true));
+        assert_eq!(s.startup_profile("cam").unwrap().name, "b");
+        assert_eq!(s.for_camera("cam").filter(|p| p.load_at_start).count(), 1);
+    }
+
+    #[test]
+    fn save_and_load() {
+        let dir = std::env::temp_dir().join(format!("gregcam-test-{}", std::process::id()));
+        let path = dir.join("profiles.json");
+        let mut s = ProfileStore::load_from(path.clone()).unwrap();
+        s.upsert(profile("a", true));
+        s.save().unwrap();
+        let loaded = ProfileStore::load_from(path).unwrap();
+        assert_eq!(loaded.profiles, s.profiles);
+        std::fs::remove_dir_all(dir).ok();
+    }
+}

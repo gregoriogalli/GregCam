@@ -1,0 +1,57 @@
+# GregCam
+
+Regola i controlli hardware della webcam (esposizione, guadagno, fuoco, bilanciamento del bianco, anti-flicker, zoom, colore) su **macOS, Windows e Linux**. Niente anteprima video: GregCam cambia i valori dentro la camera, e li vedi direttamente in FaceTime, Zoom, Meet, OBS.
+
+<img src="docs/anteprima.png" width="300" alt="Interfaccia di GregCam">
+
+## Cosa fa
+
+- Mostra solo i controlli che la camera supporta davvero, con unità leggibili (secondi, kelvin).
+- **Profili per camera**: salva, aggiorna, elimina, ripristina i valori di fabbrica.
+- **Riapplica da solo il profilo** quando la camera si ricollega, il computer esce dallo stop o, se vuoi, a intervalli regolari, per le camere che tornano ai default.
+- Legge i valori che la camera sceglie in automatico, per partire da lì e passare al manuale.
+- Vive nella barra dei menu o nella tray, si avvia al login.
+
+## Piattaforme e limiti
+
+| Sistema | Come parla con la camera | Camere supportate |
+| --- | --- | --- |
+| macOS 11+ | Richieste UVC dirette via IOKit | Webcam USB UVC. **Non** la camera interna dei Mac né quella dello Studio Display: Apple non espone controlli hardware a nessuna app. |
+| Windows 10/11 | DirectShow `IAMCameraControl` e `IAMVideoProcAmp` | Webcam USB e la maggior parte delle camere interne UVC. Le camere MIPI più recenti espongono pochi controlli. |
+| Linux | V4L2 | Webcam USB e camere interne UVC. L'utente deve essere nel gruppo `video`. |
+
+## Struttura
+
+```
+crates/gregcam-core   libreria: modello dei controlli, profili, backend per sistema
+  src/backend/linux.rs      V4L2
+  src/backend/windows.rs    DirectShow
+  src/backend/macos.rs      + native/uvc_macos.c (IOKit)
+crates/gregcam-cli    comando `gregcam` per provare i backend senza interfaccia
+app/                  app Tauri 2 (interfaccia in TypeScript, nessun framework)
+```
+
+## Sviluppo
+
+Requisiti: [Rust](https://rustup.rs), Node.js 22, e su Mac Xcode o i Command Line Tools. Su Linux servono `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`.
+
+```sh
+# prova i backend dalla riga di comando
+cargo run -p gregcam-cli -- list
+cargo run -p gregcam-cli -- controls 0
+cargo run -p gregcam-cli -- set 0 brightness 140
+
+# app con ricarica automatica
+cd app && npm install && npm run tauri dev
+
+# senza webcam: aggiunge una camera finta
+GREGCAM_DEMO=1 npm run tauri dev
+```
+
+Le build per i tre sistemi le fa GitHub Actions a ogni push (`.github/workflows/build.yml`): gli installer sono negli artifact della run.
+
+## Stato
+
+Prima versione. I tre backend compilano e l'interfaccia gira con la camera dimostrativa, ma nessuno è ancora stato provato con una webcam vera.
+
+Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca (LED e riduzione rumore Logitech), camera virtuale con correzioni software per la camera interna dei Mac.

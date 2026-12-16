@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GregCam</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header>
+      <select id="camera" aria-label="Camera"></select>
+      <button id="refresh" class="icon" title="Aggiorna elenco camere" aria-label="Aggiorna">⟳</button>
+    </header>
+    <nav id="tabs" role="tablist">
+      <button data-tab="image" class="active" role="tab">Immagine</button>
+      <button data-tab="optics" role="tab">Ottica</button>
+      <button data-tab="profiles" role="tab">Profili</button>
+      <button data-tab="prefs" role="tab">Preferenze</button>
+    </nav>
+    <main>
+      <section id="image" class="tab active"></section>
+      <section id="optics" class="tab"></section>
+      <section id="profiles" class="tab">
+        <div class="card">
+          <h2>Profilo attivo</h2>
+          <div class="row">
+            <select id="profile-list" aria-label="Profili salvati"></select>
+            <button id="profile-apply">Carica</button>
+          </div>
+          <label class="check"><input type="checkbox" id="profile-startup" /> Carica all'avvio e quando la camera si ricollega</label>
+          <div class="row">
+            <button id="profile-update">Aggiorna con i valori attuali</button>
+            <button id="profile-delete" class="danger">Elimina</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Nuovo profilo</h2>
+          <div class="row">
+            <input id="profile-name" type="text" placeholder="Nome, es. Studio sera" />
+            <button id="profile-save" class="primary">Salva</button>
+          </div>
+          <p class="hint">Salva i valori che la camera sta usando adesso.</p>
+        </div>
+        <div class="card">
+          <h2>Valori di fabbrica</h2>
+          <button id="reset-defaults">Ripristina i default della camera</button>
+        </div>
+      </section>
+      <section id="prefs" class="tab">
+        <div class="card">
+          <label class="check"><input type="checkbox" id="pref-autostart" /> Avvia GregCam al login</label>
+          <label class="check"><input type="checkbox" id="pref-hide-tray" /> Nascondi l'icona nella barra</label>
+        </div>
+        <div class="card">
+          <h2>Riscrivi il profilo attivo</h2>
+          <p class="hint">Per le camere o le app di videochiamata che riportano i valori a default. Il profilo viene comunque riscritto quando la camera si ricollega o il computer esce dallo stop.</p>
+          <select id="pref-rewrite">
+            <option value="0">Solo al ricollegamento e al risveglio</option>
+            <option value="5">Anche ogni 5 secondi</option>
+            <option value="30">Anche ogni 30 secondi</option>
+            <option value="60">Anche ogni minuto</option>
+            <option value="300">Anche ogni 5 minuti</option>
+          </select>
+        </div>
+        <div class="card">
+          <h2>Leggi i valori in automatico</h2>
+          <p class="hint">Aggiorna i cursori dei controlli in automatico (esposizione, bianco, fuoco) con i valori che la camera sta scegliendo.</p>
+          <select id="pref-readauto">
+            <option value="0">Disattivato</option>
+            <option value="1">Ogni secondo</option>
+            <option value="3">Ogni 3 secondi</option>
+            <option value="10">Ogni 10 secondi</option>
+          </select>
+        </div>
+      </section>
+      <div id="empty" class="empty" hidden></div>
+    </main>
+    <footer id="status" role="status"></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

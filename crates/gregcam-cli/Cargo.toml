@@ -1,0 +1,13 @@
+[package]
+name = "gregcam-cli"
+description = "Riga di comando di GregCam: elenca camere e controlli, legge e scrive valori, applica profili"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "gregcam"
+path = "src/main.rs"
+
+[dependencies]
+gregcam-core = { path = "../gregcam-core" }
+serde_json.workspace = true

@@ -1,0 +1,412 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+
+type ControlId =
+  | "auto_exposure_mode" | "exposure_time" | "gain" | "iris"
+  | "brightness" | "contrast" | "hue" | "saturation" | "sharpness" | "gamma"
+  | "white_balance_auto" | "white_balance_temperature"
+  | "power_line_frequency" | "backlight_compensation"
+  | "focus_auto" | "focus" | "zoom" | "pan" | "tilt";
+
+type Kind =
+  | { type: "range"; min: number; max: number; step: number; default: number }
+  | { type: "bool"; default: boolean }
+  | { type: "menu"; options: { value: number; key: string }[]; default: number };
+
+interface Control {
+  id: ControlId;
+  kind: Kind;
+  value: number;
+  unit: "hundred_microseconds" | "log2_seconds" | "kelvin" | null;
+  read_only: boolean;
+}
+interface Camera { id: string; name: string; vendor_id: number | null; product_id: number | null }
+interface Profile { name: string; camera_id: string; values: Record<string, number>; load_at_start: boolean }
+interface Settings { rewrite_interval_secs: number; read_auto_interval_secs: number; hide_tray_icon: boolean }
+
+const LABELS: Record<ControlId, string> = {
+  auto_exposure_mode: "Modo",
+  exposure_time: "Tempo",
+  gain: "Guadagno",
+  iris: "Diaframma",
+  brightness: "Luminosità",
+  contrast: "Contrasto",
+  hue: "Tinta",
+  saturation: "Saturazione",
+  sharpness: "Nitidezza",
+  gamma: "Gamma",
+  white_balance_auto: "Automatico",
+  white_balance_temperature: "Temperatura",
+  power_line_frequency: "Anti-flicker",
+  backlight_compensation: "Controluce",
+  focus_auto: "Automatico",
+  focus: "Distanza",
+  zoom: "Zoom",
+  pan: "Orizzontale",
+  tilt: "Verticale",
+};
+
+const OPTION_LABELS: Record<string, string> = {
+  manual: "Manuale",
+  auto: "Auto",
+  shutter_priority: "Priorità tempo",
+  aperture_priority: "Priorità diaframma",
+  disabled: "Spento",
+  "50hz": "50 Hz",
+  "60hz": "60 Hz",
+};
+
+/** Gruppi dei pannelli: [scheda, titolo, controlli]. */
+const GROUPS: [string, string, ControlId[]][] = [
+  ["image", "Esposizione", ["auto_exposure_mode", "exposure_time", "gain", "iris"]],
+  ["image", "Bilanciamento del bianco", ["white_balance_auto", "white_balance_temperature"]],
+  ["image", "Colore e dettaglio", ["brightness", "contrast", "saturation", "hue", "sharpness", "gamma"]],
+  ["optics", "Fuoco", ["focus_auto", "focus"]],
+  ["optics", "Inquadratura", ["zoom", "pan", "tilt"]],
+  ["optics", "Luce", ["power_line_frequency", "backlight_compensation"]],
+];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const cameraSelect = $<HTMLSelectElement>("camera");
+const status = $("status");
+
+let cameras: Camera[] = [];
+let controls: Control[] = [];
+let settings: Settings = { rewrite_interval_secs: 0, read_auto_interval_secs: 0, hide_tray_icon: false };
+let readAutoTimer: number | undefined;
+let statusTimer: number | undefined;
+
+function say(msg: string, isError = false) {
+  status.textContent = msg;
+  status.classList.toggle("error", isError);
+  clearTimeout(statusTimer);
+  statusTimer = window.setTimeout(() => (status.textContent = ""), isError ? 8000 : 3000);
+}
+
+const currentCamera = () => cameraSelect.value;
+
+function formatValue(c: Control, v: number): string {
+  switch (c.unit) {
+    case "hundred_microseconds": {
+      const s = v / 10000;
+      return s >= 1 ? `${s.toFixed(1)} s` : `1/${Math.round(1 / s)} s`;
+    }
+    case "log2_seconds": {
+      const s = Math.pow(2, v);
+      return s >= 1 ? `${s} s` : `1/${Math.round(1 / s)} s`;
+    }
+    case "kelvin":
+      return `${v} K`;
+    default:
+      return String(v);
+  }
+}
+
+/** True se il controllo manuale e governato da un automatico acceso. */
+function lockedByAuto(id: ControlId): boolean {
+  const find = (x: ControlId) => controls.find((c) => c.id === x);
+  if (id === "exposure_time" || id === "iris") {
+    const ae = find("auto_exposure_mode");
+    if (!ae || ae.kind.type !== "menu") return false;
+    const key = ae.kind.options.find((o) => o.value === ae.value)?.key;
+    if (key === "auto") return true;
+    if (id === "exposure_time" && key === "aperture_priority") return true;
+    if (id === "iris" && key === "shutter_priority") return true;
+    return false;
+  }
+  if (id === "white_balance_temperature") return (find("white_balance_auto")?.value ?? 0) !== 0;
+  if (id === "focus") return (find("focus_auto")?.value ?? 0) !== 0;
+  return false;
+}
+
+async function write(c: Control, value: number) {
+  try {
+    await invoke("set_control", { cameraId: currentCamera(), control: c.id, value });
+    c.value = value;
+    if (c.id === "auto_exposure_mode" || c.id === "white_balance_auto" || c.id === "focus_auto") {
+      await loadControls(); // cambia cosa e modificabile
+    }
+  } catch (e) {
+    say(`${LABELS[c.id]}: ${e}`, true);
+  }
+}
+
+function renderControl(c: Control): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "control";
+  const label = document.createElement("label");
+  label.textContent = LABELS[c.id];
+  row.append(label);
+  const disabled = c.read_only || lockedByAuto(c.id);
+
+  if (c.kind.type === "range") {
+    const k = c.kind;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(k.min);
+    input.max = String(k.max);
+    input.step = String(k.step);
+    input.value = String(c.value);
+    input.disabled = disabled;
+    const out = document.createElement("output");
+    out.textContent = formatValue(c, c.value);
+    let pending: number | undefined;
+    input.addEventListener("input", () => {
+      const v = Number(input.value);
+      out.textContent = formatValue(c, v);
+      clearTimeout(pending);
+      pending = window.setTimeout(() => write(c, v), 40);
+    });
+    input.addEventListener("dblclick", () => {
+      input.value = String(k.default);
+      out.textContent = formatValue(c, k.default);
+      write(c, k.default);
+    });
+    input.title = "Doppio clic per il valore di fabbrica";
+    input.dataset.control = c.id;
+    row.append(input, out);
+  } else if (c.kind.type === "bool") {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "switch";
+    input.checked = c.value !== 0;
+    input.disabled = c.read_only;
+    input.addEventListener("change", () => write(c, input.checked ? 1 : 0));
+    row.append(input);
+  } else {
+    const seg = document.createElement("div");
+    seg.className = "segmented";
+    for (const o of c.kind.options) {
+      const b = document.createElement("button");
+      b.textContent = OPTION_LABELS[o.key] ?? o.key;
+      b.classList.toggle("on", o.value === c.value);
+      b.disabled = c.read_only;
+      b.addEventListener("click", () => write(c, o.value));
+      seg.append(b);
+    }
+    row.append(seg);
+  }
+  return row;
+}
+
+function renderControls() {
+  for (const tab of ["image", "optics"]) $(tab).replaceChildren();
+  for (const [tab, title, ids] of GROUPS) {
+    const items = ids.map((id) => controls.find((c) => c.id === id)).filter((c): c is Control => !!c);
+    if (!items.length) continue;
+    const card = document.createElement("div");
+    card.className = "card";
+    const h = document.createElement("h2");
+    h.textContent = title;
+    card.append(h, ...items.map(renderControl));
+    $(tab).append(card);
+  }
+  for (const tab of ["image", "optics"]) {
+    if (!$(tab).children.length) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "Questa camera non espone controlli in questa sezione.";
+      $(tab).append(p);
+    }
+  }
+}
+
+async function loadControls() {
+  if (!currentCamera()) return;
+  try {
+    controls = await invoke<Control[]>("get_controls", { cameraId: currentCamera() });
+    renderControls();
+  } catch (e) {
+    controls = [];
+    renderControls();
+    say(String(e), true);
+  }
+}
+
+/** Aggiorna solo i cursori bloccati dall'automatico, senza ridisegnare. */
+async function refreshAutoValues() {
+  if (!currentCamera() || document.hidden) return;
+  try {
+    const fresh = await invoke<Control[]>("get_controls", { cameraId: currentCamera() });
+    for (const f of fresh) {
+      const c = controls.find((x) => x.id === f.id);
+      if (!c || !lockedByAuto(c.id)) continue;
+      c.value = f.value;
+      const input = document.querySelector<HTMLInputElement>(`input[data-control="${c.id}"]`);
+      if (input) {
+        input.value = String(f.value);
+        const out = input.nextElementSibling;
+        if (out) out.textContent = formatValue(c, f.value);
+      }
+    }
+  } catch {
+    /* la camera puo essere stata scollegata: ci pensa il guardiano */
+  }
+}
+
+async function loadCameras() {
+  const previous = currentCamera();
+  try {
+    cameras = await invoke<Camera[]>("list_cameras");
+  } catch (e) {
+    cameras = [];
+    say(String(e), true);
+  }
+  cameraSelect.replaceChildren(
+    ...cameras.map((c) => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name;
+      return o;
+    }),
+  );
+  const empty = $("empty");
+  empty.hidden = cameras.length > 0;
+  empty.textContent =
+    "Nessuna webcam regolabile trovata. Collega una webcam USB. Su Mac la camera interna e quella dello Studio Display non espongono controlli hardware.";
+  document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.style.display = cameras.length ? "" : "none"));
+  if (cameras.some((c) => c.id === previous)) cameraSelect.value = previous;
+  await Promise.all([loadControls(), loadProfiles()]);
+}
+
+async function loadProfiles() {
+  const list = $<HTMLSelectElement>("profile-list");
+  if (!currentCamera()) return list.replaceChildren();
+  const view = await invoke<{ profiles: Profile[]; active: string | null }>("list_profiles", {
+    cameraId: currentCamera(),
+  });
+  list.replaceChildren(
+    ...view.profiles.map((p) => {
+      const o = document.createElement("option");
+      o.value = p.name;
+      o.textContent = p.name + (p.name === view.active ? " (attivo)" : "");
+      return o;
+    }),
+  );
+  if (view.active) list.value = view.active;
+  const selected = view.profiles.find((p) => p.name === list.value);
+  $<HTMLInputElement>("profile-startup").checked = !!selected?.load_at_start;
+  for (const id of ["profile-apply", "profile-update", "profile-delete", "profile-startup"]) {
+    $<HTMLButtonElement>(id).disabled = view.profiles.length === 0;
+  }
+}
+
+function reportErrors(errors: string[], ok: string) {
+  if (errors.length) say(`Alcuni valori non sono stati accettati: ${errors.join("; ")}`, true);
+  else say(ok);
+}
+
+function wire() {
+  document.querySelectorAll<HTMLButtonElement>("#tabs button").forEach((b) =>
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === b.dataset.tab));
+    }),
+  );
+  cameraSelect.addEventListener("change", () => Promise.all([loadControls(), loadProfiles()]));
+  $("refresh").addEventListener("click", loadCameras);
+
+  const list = $<HTMLSelectElement>("profile-list");
+  list.addEventListener("change", loadProfilesStartupOnly);
+  $("profile-apply").addEventListener("click", async () => {
+    try {
+      const errors = await invoke<string[]>("apply_profile", { cameraId: currentCamera(), name: list.value });
+      reportErrors(errors, `Profilo "${list.value}" caricato`);
+      await Promise.all([loadControls(), loadProfiles()]);
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $("profile-update").addEventListener("click", async () => {
+    try {
+      await invoke("save_profile", { cameraId: currentCamera(), name: list.value });
+      say(`Profilo "${list.value}" aggiornato`);
+      await loadProfiles();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $("profile-delete").addEventListener("click", async () => {
+    const name = list.value;
+    try {
+      await invoke("delete_profile", { cameraId: currentCamera(), name });
+      say(`Profilo "${name}" eliminato`);
+      await loadProfiles();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $<HTMLInputElement>("profile-startup").addEventListener("change", async (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    await invoke("set_startup_profile", { cameraId: currentCamera(), name: on ? list.value : null });
+    await loadProfiles();
+  });
+  $("profile-save").addEventListener("click", async () => {
+    const input = $<HTMLInputElement>("profile-name");
+    try {
+      await invoke("save_profile", { cameraId: currentCamera(), name: input.value });
+      say(`Profilo "${input.value.trim()}" salvato`);
+      input.value = "";
+      await loadProfiles();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $("reset-defaults").addEventListener("click", async () => {
+    try {
+      reportErrors(await invoke<string[]>("reset_defaults", { cameraId: currentCamera() }), "Valori di fabbrica ripristinati");
+      await loadControls();
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+
+  const saveSettings = async () => {
+    await invoke("set_settings", { settings }).catch((e) => say(String(e), true));
+    scheduleReadAuto();
+  };
+  const rewrite = $<HTMLSelectElement>("pref-rewrite");
+  const readAuto = $<HTMLSelectElement>("pref-readauto");
+  const hideTray = $<HTMLInputElement>("pref-hide-tray");
+  rewrite.addEventListener("change", () => ((settings.rewrite_interval_secs = Number(rewrite.value)), saveSettings()));
+  readAuto.addEventListener("change", () => ((settings.read_auto_interval_secs = Number(readAuto.value)), saveSettings()));
+  hideTray.addEventListener("change", () => ((settings.hide_tray_icon = hideTray.checked), saveSettings()));
+  const autostart = $<HTMLInputElement>("pref-autostart");
+  autostart.addEventListener("change", async () => {
+    try {
+      await (autostart.checked ? enable() : disable());
+    } catch (e) {
+      say(String(e), true);
+      autostart.checked = !autostart.checked;
+    }
+  });
+}
+
+async function loadProfilesStartupOnly() {
+  const list = $<HTMLSelectElement>("profile-list");
+  const view = await invoke<{ profiles: Profile[] }>("list_profiles", { cameraId: currentCamera() });
+  $<HTMLInputElement>("profile-startup").checked = !!view.profiles.find((p) => p.name === list.value)?.load_at_start;
+}
+
+function scheduleReadAuto() {
+  clearInterval(readAutoTimer);
+  if (settings.read_auto_interval_secs > 0) {
+    readAutoTimer = window.setInterval(refreshAutoValues, settings.read_auto_interval_secs * 1000);
+  }
+}
+
+async function init() {
+  wire();
+  settings = await invoke<Settings>("get_settings");
+  $<HTMLSelectElement>("pref-rewrite").value = String(settings.rewrite_interval_secs);
+  $<HTMLSelectElement>("pref-readauto").value = String(settings.read_auto_interval_secs);
+  $<HTMLInputElement>("pref-hide-tray").checked = settings.hide_tray_icon;
+  $<HTMLInputElement>("pref-autostart").checked = await isEnabled().catch(() => false);
+  scheduleReadAuto();
+  await loadCameras();
+  await listen("cameras-changed", loadCameras);
+  await listen("profile-applied", loadControls);
+}
+
+init();
