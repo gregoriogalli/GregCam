@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Pubblica gli installer in una pre-release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 jobs:
   test:
@@ -50,9 +58,16 @@ jobs:
       - run: npm ci
         working-directory: app
       - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: app
           args: ${{ matrix.args }}
+          # Solo da "Run workflow" con release attivo: installer in una pre-release.
+          tagName: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'v__VERSION__' || '' }}
+          releaseName: GregCam v__VERSION__ (anteprima)
+          releaseBody: Versione di prova, non firmata. Su Windows SmartScreen puo avvisare, su Mac serve clic destro e Apri.
+          prerelease: true
       - uses: actions/upload-artifact@v4
         with:
           name: GregCam-${{ matrix.platform }}
