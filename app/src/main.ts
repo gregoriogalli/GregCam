@@ -303,10 +303,23 @@ async function onCameraChanged() {
   await Promise.all([loadControls(), loadProfiles(), loadCameraInfo()]);
 }
 
+function resolutionClass(w: number, h: number): string {
+  const short = Math.min(w, h);
+  const long = Math.max(w, h);
+  if (long >= 7680) return "8K";
+  if (long >= 5120) return "5K";
+  if (long >= 3840) return "4K";
+  if (long >= 2560) return "2K";
+  if (short >= 1080) return "Full HD";
+  if (short >= 720) return "HD";
+  return "";
+}
+
 function modeLabel(m: VideoMode): string {
+  const cls = resolutionClass(m.width, m.height);
   const fps = m.fps ? ` · ${Math.round(m.fps)} fps` : "";
   const fmt = m.format ? ` (${m.format})` : "";
-  return `${m.width}×${m.height}${fps}${fmt}`;
+  return `${m.width}×${m.height}${cls ? ` (${cls})` : ""}${fps}${fmt}`;
 }
 
 async function loadCameraInfo() {
@@ -600,7 +613,8 @@ function acceleratorFrom(e: KeyboardEvent): string | null {
   else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Home", "End", "PageUp", "PageDown"].includes(code)) key = code.replace("Arrow", "");
   if (!key) return null;
   const mods: string[] = [];
-  if (e.ctrlKey || e.metaKey) mods.push("CommandOrControl");
+  if (e.ctrlKey) mods.push("Control");
+  if (e.metaKey) mods.push("Super");
   if (e.altKey) mods.push("Alt");
   if (e.shiftKey) mods.push("Shift");
   const isF = /^F\d+$/.test(key);
@@ -612,6 +626,8 @@ function prettyAccelerator(a: string): string {
   const mac = navigator.platform.toLowerCase().includes("mac");
   return a
     .replace("CommandOrControl", mac ? "⌘" : "Ctrl")
+    .replace("Control", mac ? "⌃" : "Ctrl")
+    .replace("Super", mac ? "⌘" : "Win")
     .replace("Alt", mac ? "⌥" : "Alt")
     .replace("Shift", mac ? "⇧" : "Shift")
     .replace(/\+/g, mac ? "" : "+");
