@@ -303,6 +303,23 @@ fn spawn_watcher(app: AppHandle, state: AppState) {
     });
 }
 
+/// Menu dell'icona nella barra, nella lingua dell'interfaccia.
+fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let (open_label, quit_label) = if lang == "en" { ("Open GregCam", "Quit") } else { ("Apri GregCam", "Esci") };
+    let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
+#[tauri::command]
+fn set_language(app: AppHandle, lang: String) -> Result<(), String> {
+    if let Some(tray) = app.tray_by_id("main") {
+        let menu = tray_menu(&app, &lang).map_err(|e| e.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         w.show().ok();
@@ -342,11 +359,10 @@ pub fn run() {
             set_startup_profile,
             get_settings,
             set_settings,
+            set_language,
         ])
         .setup(move |app| {
-            let open = MenuItem::with_id(app, "open", "Apri GregCam", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Esci", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = tray_menu(app.handle(), "it")?;
             let hide_icon = state.0.lock().unwrap().store.settings.hide_tray_icon;
             let tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("icona mancante"))

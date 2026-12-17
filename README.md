@@ -62,6 +62,12 @@ L'app non è ancora firmata da Apple. Dopo aver trascinato GregCam in Applicazio
 
 **Mac installation (English):** GregCam is not signed by Apple yet. After dragging it to Applications, macOS blocks the first launch: open System Settings > Privacy & Security and click "Open Anyway". The same instructions are in `LEGGIMI - Installazione.txt` inside the DMG.
 
+## Installazione su Windows
+
+Gli installer non sono ancora firmati (la firma SignPath è in arrivo). Se compare SmartScreen, clicca "Ulteriori informazioni" e poi "Esegui comunque". Se è attivo Smart App Control, Windows blocca l'app senza eccezioni: si può aspettare la versione firmata oppure disattivarlo temporaneamente da Sicurezza di Windows e riattivarlo dopo l'installazione. Dettagli in `LEGGIMI-Windows.txt`, allegato a ogni release.
+
+**Windows installation (English):** installers are not signed yet. If SmartScreen appears, click "More info" and then "Run anyway". If Smart App Control is on, Windows blocks the app with no exceptions: wait for the signed version or temporarily turn it off in Windows Security and turn it back on after installing. Details in `LEGGIMI-Windows.txt`, attached to every release.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ruoli, privacy e regole: [Code signing policy](docs/CODE_SIGNING_POLICY.md).

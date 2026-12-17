@@ -5,6 +5,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { lang, langSetting, setLangSetting, t, tError, translatePage } from "./i18n";
 
 type ControlId =
   | "auto_exposure_mode" | "exposure_time" | "gain" | "iris"
@@ -83,7 +84,7 @@ let readAutoTimer: number | undefined;
 let statusTimer: number | undefined;
 
 function say(msg: string, isError = false) {
-  status.textContent = msg;
+  status.textContent = isError ? tError(msg) : msg;
   status.classList.toggle("error", isError);
   clearTimeout(statusTimer);
   statusTimer = window.setTimeout(() => (status.textContent = ""), isError ? 8000 : 3000);
@@ -134,7 +135,7 @@ async function write(c: Control, value: number) {
       await loadControls(); // cambia cosa e modificabile
     }
   } catch (e) {
-    say(`${LABELS[c.id]}: ${e}`, true);
+    say(`${t(LABELS[c.id])}: ${e}`, true);
   }
 }
 
@@ -142,7 +143,7 @@ function renderControl(c: Control): HTMLElement {
   const row = document.createElement("div");
   row.className = "control";
   const label = document.createElement("label");
-  label.textContent = LABELS[c.id];
+  label.textContent = t(LABELS[c.id]);
   row.append(label);
   const disabled = c.read_only || lockedByAuto(c.id);
 
@@ -169,7 +170,7 @@ function renderControl(c: Control): HTMLElement {
       out.textContent = formatValue(c, k.default);
       write(c, k.default);
     });
-    input.title = "Doppio clic per il valore di fabbrica";
+    input.title = t("Doppio clic per il valore di fabbrica");
     input.dataset.control = c.id;
     row.append(input, out);
   } else if (c.kind.type === "bool") {
@@ -185,7 +186,7 @@ function renderControl(c: Control): HTMLElement {
     seg.className = "segmented";
     for (const o of c.kind.options) {
       const b = document.createElement("button");
-      b.textContent = OPTION_LABELS[o.key] ?? o.key;
+      b.textContent = OPTION_LABELS[o.key] ? t(OPTION_LABELS[o.key]) : o.key;
       b.classList.toggle("on", o.value === c.value);
       b.disabled = c.read_only;
       b.addEventListener("click", () => write(c, o.value));
@@ -204,7 +205,7 @@ function renderControls() {
     const card = document.createElement("div");
     card.className = "card";
     const h = document.createElement("h2");
-    h.textContent = title;
+    h.textContent = t(title);
     card.append(h, ...items.map(renderControl));
     $(tab).append(card);
   }
@@ -212,7 +213,7 @@ function renderControls() {
     if (!$(tab).children.length) {
       const p = document.createElement("p");
       p.className = "hint";
-      p.textContent = "Questa camera non espone controlli in questa sezione.";
+      p.textContent = t("Questa camera non espone controlli in questa sezione.");
       $(tab).append(p);
     }
   }
@@ -270,7 +271,7 @@ async function loadCameras() {
   const empty = $("empty");
   empty.hidden = cameras.length > 0;
   empty.textContent =
-    "Nessuna webcam regolabile trovata. Collega una webcam USB. Su Mac la camera interna e quella dello Studio Display non espongono controlli hardware.";
+    t("Nessuna webcam regolabile trovata. Collega una webcam USB. Su Mac la camera interna e quella dello Studio Display non espongono controlli hardware.");
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.style.display = cameras.length ? "" : "none"));
   if (cameras.some((c) => c.id === previous)) cameraSelect.value = previous;
   await onCameraChanged();
@@ -297,14 +298,14 @@ async function loadCameraInfo() {
     if (modes.length) {
       const area = (m: VideoMode) => m.width * m.height;
       const best = modes.reduce((a, b) => (area(b) > area(a) || (area(b) === area(a) && (b.fps ?? 0) > (a.fps ?? 0)) ? b : a));
-      parts.push(`Risoluzione massima ${modeLabel(best)}`);
+      parts.push(t("Risoluzione massima {0}", modeLabel(best)));
       info.title = [...new Set(modes.map(modeLabel))].join("\n");
     }
   } catch {
     /* non tutte le camere dichiarano i formati */
   }
   const partner = linkedPartner();
-  if (partner) parts.push(`Collegata a ${cameras.find((c) => c.id === partner)?.name ?? "un'altra camera"}`);
+  if (partner) parts.push(t("Collegata a {0}", cameras.find((c) => c.id === partner)?.name ?? t("un'altra camera")));
   info.textContent = parts.join(" · ");
 }
 
@@ -346,7 +347,7 @@ async function loadProfiles() {
     ...view.profiles.map((p) => {
       const o = document.createElement("option");
       o.value = p.name;
-      o.textContent = p.name + (p.name === view.active ? " (attivo)" : "");
+      o.textContent = p.name + (p.name === view.active ? t(" (attivo)") : "");
       return o;
     }),
   );
@@ -359,7 +360,7 @@ async function loadProfiles() {
 }
 
 function reportErrors(errors: string[], ok: string) {
-  if (errors.length) say(`Alcuni valori non sono stati accettati: ${errors.join("; ")}`, true);
+  if (errors.length) say(t("Alcuni valori non sono stati accettati: {0}", errors.join("; ")), true);
   else say(ok);
 }
 
@@ -376,7 +377,7 @@ function wire() {
     const from = $<HTMLSelectElement>("other-camera").value;
     try {
       const errors = await invoke<string[]>("copy_from", { from, to: currentCamera() });
-      reportErrors(errors, "Valori copiati");
+      reportErrors(errors, t("Valori copiati"));
       await loadControls();
     } catch (e) {
       say(String(e), true);
@@ -388,7 +389,7 @@ function wire() {
     try {
       const errors = await invoke<string[]>("set_link", { cameraId: currentCamera(), other: on ? other : null });
       settings.linked_cameras = on ? [currentCamera(), other] : null;
-      reportErrors(errors, on ? "Camere collegate: l'altra ha preso i valori di questa" : "Camere scollegate");
+      reportErrors(errors, on ? t("Camere collegate: l'altra ha preso i valori di questa") : t("Camere scollegate"));
       await loadCameraInfo();
     } catch (e) {
       say(String(e), true);
@@ -401,7 +402,7 @@ function wire() {
   $("profile-apply").addEventListener("click", async () => {
     try {
       const errors = await invoke<string[]>("apply_profile", { cameraId: currentCamera(), name: list.value });
-      reportErrors(errors, `Profilo "${list.value}" caricato`);
+      reportErrors(errors, t('Profilo "{0}" caricato', list.value));
       await Promise.all([loadControls(), loadProfiles()]);
     } catch (e) {
       say(String(e), true);
@@ -410,7 +411,7 @@ function wire() {
   $("profile-update").addEventListener("click", async () => {
     try {
       await invoke("save_profile", { cameraId: currentCamera(), name: list.value });
-      say(`Profilo "${list.value}" aggiornato`);
+      say(t('Profilo "{0}" aggiornato', list.value));
       await loadProfiles();
     } catch (e) {
       say(String(e), true);
@@ -420,7 +421,7 @@ function wire() {
     const name = list.value;
     try {
       await invoke("delete_profile", { cameraId: currentCamera(), name });
-      say(`Profilo "${name}" eliminato`);
+      say(t('Profilo "{0}" eliminato', name));
       await loadProfiles();
     } catch (e) {
       say(String(e), true);
@@ -435,7 +436,7 @@ function wire() {
     const input = $<HTMLInputElement>("profile-name");
     try {
       await invoke("save_profile", { cameraId: currentCamera(), name: input.value });
-      say(`Profilo "${input.value.trim()}" salvato`);
+      say(t('Profilo "{0}" salvato', input.value.trim()));
       input.value = "";
       await loadProfiles();
     } catch (e) {
@@ -444,7 +445,7 @@ function wire() {
   });
   $("reset-defaults").addEventListener("click", async () => {
     try {
-      reportErrors(await invoke<string[]>("reset_defaults", { cameraId: currentCamera() }), "Valori di fabbrica ripristinati");
+      reportErrors(await invoke<string[]>("reset_defaults", { cameraId: currentCamera() }), t("Valori di fabbrica ripristinati"));
       await loadControls();
     } catch (e) {
       say(String(e), true);
@@ -491,20 +492,20 @@ async function checkUpdates(manual: boolean) {
   const info = $("update-info");
   const install = $<HTMLButtonElement>("update-install");
   const current = await getVersion().catch(() => "?");
-  if (manual) info.textContent = `Versione installata: ${current} · controllo in corso...`;
+  if (manual) info.textContent = t("Versione installata: {0} · controllo in corso...", current);
   try {
     pendingUpdate = await check();
     if (pendingUpdate) {
-      info.textContent = `Versione installata: ${current} · disponibile la ${pendingUpdate.version}`;
+      info.textContent = t("Versione installata: {0} · disponibile la {1}", current, pendingUpdate.version);
       install.hidden = false;
-      say(`È disponibile GregCam ${pendingUpdate.version}: installala da Preferenze`);
+      say(t("È disponibile GregCam {0}: installala da Preferenze", pendingUpdate.version));
     } else {
-      info.textContent = `Versione installata: ${current} · è la più recente`;
+      info.textContent = t("Versione installata: {0} · è la più recente", current);
       install.hidden = true;
     }
   } catch (e) {
-    info.textContent = `Versione installata: ${current}`;
-    if (manual) say(`Controllo aggiornamenti non riuscito: ${e}`, true);
+    info.textContent = t("Versione installata: {0}", current);
+    if (manual) say(t("Controllo aggiornamenti non riuscito: {0}", String(e)), true);
   }
 }
 
@@ -520,13 +521,13 @@ async function installUpdate() {
       if (ev.event === "Started") total = ev.data.contentLength ?? 0;
       if (ev.event === "Progress") {
         done += ev.data.chunkLength;
-        info.textContent = total ? `Scaricamento ${Math.round((done / total) * 100)}%` : "Scaricamento...";
+        info.textContent = total ? t("Scaricamento {0}%", Math.round((done / total) * 100)) : t("Scaricamento...");
       }
-      if (ev.event === "Finished") info.textContent = "Installazione...";
+      if (ev.event === "Finished") info.textContent = t("Installazione...");
     });
     await relaunch();
   } catch (e) {
-    say(`Aggiornamento non riuscito: ${e}`, true);
+    say(t("Aggiornamento non riuscito: {0}", String(e)), true);
     install.disabled = false;
   }
 }
@@ -539,8 +540,8 @@ function wireUpdates() {
   $("update-install").addEventListener("click", installUpdate);
   getVersion()
     .then((v) => {
-      $("update-info").textContent = `Versione installata: ${v}`;
-      $("app-version").textContent = `Versione ${v} - beta`;
+      $("update-info").textContent = t("Versione installata: {0}", v);
+      $("app-version").textContent = t("Versione {0} - beta", v);
     })
     .catch(() => {});
   document.querySelectorAll<HTMLAnchorElement>("a.ext").forEach((a) =>
@@ -552,7 +553,19 @@ function wireUpdates() {
   if (auto.checked) setTimeout(() => checkUpdates(false), 3000);
 }
 
+function wireLanguage() {
+  const sel = $<HTMLSelectElement>("pref-lang");
+  sel.value = langSetting();
+  sel.addEventListener("change", () => {
+    setLangSetting(sel.value as "auto" | "it" | "en");
+    location.reload();
+  });
+  invoke("set_language", { lang }).catch(() => {});
+}
+
 async function init() {
+  translatePage();
+  wireLanguage();
   wireUpdates();
   wire();
   settings = await invoke<Settings>("get_settings");

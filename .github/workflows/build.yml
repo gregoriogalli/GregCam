@@ -83,8 +83,8 @@ jobs:
           tagName: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'v__VERSION__' || '' }}
           releaseName: GregCam v__VERSION__
           releaseBody: |
-            Versione beta. Mac: dopo il primo avvio bloccato, Impostazioni di Sistema > Privacy e sicurezza > "Apri comunque" (istruzioni anche nel file LEGGIMI dentro il DMG). Windows: installer non ancora firmati, Smart App Control li blocca finche non arriva la firma SignPath.
-            Mac: after the first blocked launch, System Settings > Privacy & Security > "Open Anyway" (instructions also in the LEGGIMI file inside the DMG).
+            Versione beta. Mac: dopo il primo avvio bloccato, Impostazioni di Sistema > Privacy e sicurezza > "Apri comunque" (istruzioni anche nel file LEGGIMI dentro il DMG). Windows: installer non ancora firmati, istruzioni nel file LEGGIMI-Windows.txt qui sotto (SmartScreen e Smart App Control).
+            Mac: after the first blocked launch, System Settings > Privacy & Security > "Open Anyway" (instructions also in the LEGGIMI file inside the DMG). Windows: see LEGGIMI-Windows.txt below (SmartScreen and Smart App Control).
           prerelease: false
           includeUpdaterJson: true
       # Aggiunge al DMG il file con le istruzioni di installazione per Mac (app non firmata da Apple).
@@ -107,6 +107,15 @@ jobs:
             VERSION=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
             gh release upload "v$VERSION" "$DMG" --clobber
           fi
+      - name: Istruzioni Windows nella release
+        if: matrix.platform == 'windows-latest' && github.event_name == 'workflow_dispatch' && inputs.release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          cp "packaging/windows/LEGGIMI - Installazione Windows.txt" LEGGIMI-Windows.txt
+          gh release upload "v$VERSION" LEGGIMI-Windows.txt --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: GregCam-${{ matrix.platform }}
