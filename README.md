@@ -56,6 +56,10 @@ Prima versione. I tre backend compilano e l'interfaccia gira con la camera dimos
 
 Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca (LED e riduzione rumore Logitech), camera virtuale con correzioni software per la camera interna dei Mac.
 
+## Installazione su Mac
+
+L'app non è ancora firmata da Apple. Dopo aver trascinato GregCam in Applicazioni, al primo avvio macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e clicca "Apri comunque". Le stesse istruzioni, in italiano e inglese, sono nel file `LEGGIMI - Installazione.txt` dentro il DMG.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ruoli, privacy e regole: [Code signing policy](docs/CODE_SIGNING_POLICY.md).

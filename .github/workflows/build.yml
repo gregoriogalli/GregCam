@@ -82,9 +82,31 @@ jobs:
           # Non e una pre-release, altrimenti l'aggiornamento automatico (releases/latest) non la vede.
           tagName: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'v__VERSION__' || '' }}
           releaseName: GregCam v__VERSION__
-          releaseBody: Versione di prova, non firmata. Su Windows SmartScreen puo avvisare, su Mac serve clic destro e Apri.
+          releaseBody: |
+            Versione beta. Mac: dopo il primo avvio bloccato, Impostazioni di Sistema > Privacy e sicurezza > "Apri comunque" (istruzioni anche nel file LEGGIMI dentro il DMG). Windows: installer non ancora firmati, Smart App Control li blocca finche non arriva la firma SignPath.
+            Mac: after the first blocked launch, System Settings > Privacy & Security > "Open Anyway" (instructions also in the LEGGIMI file inside the DMG).
           prerelease: false
           includeUpdaterJson: true
+      # Aggiunge al DMG il file con le istruzioni di installazione per Mac (app non firmata da Apple).
+      - name: Istruzioni nel DMG
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          DMG=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          hdiutil convert "$DMG" -format UDRW -o /tmp/rw.dmg
+          hdiutil resize -size 200m /tmp/rw.dmg || true
+          MNT=$(hdiutil attach /tmp/rw.dmg -nobrowse -readwrite | grep -o '/Volumes/.*' | head -1)
+          cp "packaging/macos/LEGGIMI - Installazione.txt" "$MNT/"
+          hdiutil detach "$MNT"
+          rm -f "$DMG"
+          hdiutil convert /tmp/rw.dmg -format UDZO -o "$DMG"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.release }}" = "true" ]; then
+            VERSION=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+            gh release upload "v$VERSION" "$DMG" --clobber
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: GregCam-${{ matrix.platform }}
