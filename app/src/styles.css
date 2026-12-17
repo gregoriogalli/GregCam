@@ -73,6 +73,8 @@ footer.error { color: var(--warn); }
 .credits a { color: var(--accent); text-decoration: none; overflow-wrap: normal; white-space: nowrap; }
 .credits a:hover { text-decoration: underline; }
 .credits .hint { margin: 4px 0 0; }
+.credits .support { margin: 0 0 2px; font-weight: 600; }
+.credits .support.free { margin: 2px 0 0; }
 
 .rules { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .rules .row { margin-bottom: 0; }

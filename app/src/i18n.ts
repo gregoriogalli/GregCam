@@ -89,6 +89,8 @@ const EN: Record<string, string> = {
   "Cerca aggiornamenti": "Check for updates",
   "Installa e riavvia": "Install and restart",
   "Versione - beta": "Version - beta",
+  "Supportami seguendomi su:": "Support me by following me on:",
+  "È GRATIS!": "IT'S FREE!",
   // Automazioni
   "Automazioni": "Automation",
   "Scorciatoie da tastiera": "Keyboard shortcuts",
