@@ -4,6 +4,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 type ControlId =
   | "auto_exposure_mode" | "exposure_time" | "gain" | "iris"
@@ -536,7 +537,18 @@ function wireUpdates() {
   auto.addEventListener("change", () => localStorage.setItem("gregcam.updateCheck", auto.checked ? "1" : "0"));
   $("update-check").addEventListener("click", () => checkUpdates(true));
   $("update-install").addEventListener("click", installUpdate);
-  getVersion().then((v) => ($("update-info").textContent = `Versione installata: ${v}`)).catch(() => {});
+  getVersion()
+    .then((v) => {
+      $("update-info").textContent = `Versione installata: ${v}`;
+      $("app-version").textContent = `Versione ${v} - beta`;
+    })
+    .catch(() => {});
+  document.querySelectorAll<HTMLAnchorElement>("a.ext").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      openUrl(a.href).catch((err) => say(String(err), true));
+    }),
+  );
   if (auto.checked) setTimeout(() => checkUpdates(false), 3000);
 }
 

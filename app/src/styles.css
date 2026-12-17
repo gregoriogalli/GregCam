@@ -68,3 +68,8 @@ input[type="range"]:disabled { opacity: 0.4; }
 .empty { color: var(--muted); text-align: center; padding: 40px 20px; line-height: 1.5; }
 footer { min-height: 28px; padding: 6px 14px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
 footer.error { color: var(--warn); }
+
+.credits { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.credits a { color: var(--accent); text-decoration: none; overflow-wrap: normal; white-space: nowrap; }
+.credits a:hover { text-decoration: underline; }
+.credits .hint { margin: 4px 0 0; }
