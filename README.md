@@ -60,6 +60,8 @@ Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca
 
 L'app non è ancora firmata da Apple. Dopo aver trascinato GregCam in Applicazioni, al primo avvio macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e clicca "Apri comunque". Le stesse istruzioni, in italiano e inglese, sono nel file `LEGGIMI - Installazione.txt` dentro il DMG.
 
+**Mac installation (English):** GregCam is not signed by Apple yet. After dragging it to Applications, macOS blocks the first launch: open System Settings > Privacy & Security and click "Open Anyway". The same instructions are in `LEGGIMI - Installazione.txt` inside the DMG.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ruoli, privacy e regole: [Code signing policy](docs/CODE_SIGNING_POLICY.md).
