@@ -2,6 +2,8 @@
 //! riapplica i profili quando la camera ricompare, il computer si risveglia o
 //! scatta il timer di riscrittura.
 
+mod automation;
+
 use gregcam_core::{self as core, profile::Settings, translate, CameraInfo, ControlId, ControlInfo, Profile, ProfileStore, VideoMode};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -223,15 +225,56 @@ fn get_settings(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> CmdResult<()> {
-    let mut inner = state.0.lock().unwrap();
-    // Il collegamento tra camere si cambia solo con set_link.
-    let linked = inner.store.settings.linked_cameras.clone();
-    inner.store.settings = Settings { linked_cameras: linked, ..settings.clone() };
+fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> CmdResult<Vec<String>> {
+    let (shortcuts_changed, api_changed) = {
+        let mut inner = state.0.lock().unwrap();
+        let old = inner.store.settings.clone();
+        // Il collegamento tra camere si cambia solo con set_link.
+        inner.store.settings = Settings { linked_cameras: old.linked_cameras.clone(), ..settings.clone() };
+        inner.store.save().map_err(err)?;
+        (
+            old.shortcuts != settings.shortcuts,
+            old.api_enabled != settings.api_enabled || old.api_port != settings.api_port,
+        )
+    };
     if let Some(tray) = app.tray_by_id("main") {
         tray.set_visible(!settings.hide_tray_icon).ok();
     }
-    inner.store.save().map_err(err)
+    let mut problems = Vec::new();
+    if shortcuts_changed {
+        for a in automation::register_shortcuts(&app, &state, &settings.shortcuts) {
+            problems.push(format!("scorciatoia non disponibile: {a}"));
+        }
+    }
+    if api_changed {
+        if let Err(e) = automation::configure_api(&app, &state) {
+            problems.push(e);
+        }
+    }
+    Ok(problems)
+}
+
+#[tauri::command]
+fn all_profile_names(state: State<AppState>) -> Vec<String> {
+    automation::profile_names(&state)
+}
+
+#[tauri::command]
+async fn activate_profile(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<Vec<String>> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || automation::activate_by_name(&app, &st, &name).1)
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+fn export_profiles(state: State<AppState>, path: String) -> CmdResult<usize> {
+    automation::export(&state, &path)
+}
+
+#[tauri::command]
+fn import_profiles(state: State<AppState>, path: String, camera_id: Option<String>) -> CmdResult<usize> {
+    automation::import(&state, &path, camera_id)
 }
 
 /// Il guardiano: ogni 2 secondi controlla le camere collegate.
@@ -245,7 +288,9 @@ fn spawn_watcher(app: AppHandle, state: AppState) {
         let mut last_tick = Instant::now();
         let mut last_rewrite = Instant::now();
         let mut first = true;
+        let mut apps = automation::AppWatcher::new();
         loop {
+            apps.tick(&app, &state);
             let now = Instant::now();
             let woke_up = now.duration_since(last_tick) > tick * 5;
             last_tick = now;
@@ -339,6 +384,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
@@ -360,6 +407,10 @@ pub fn run() {
             get_settings,
             set_settings,
             set_language,
+            all_profile_names,
+            activate_profile,
+            export_profiles,
+            import_profiles,
         ])
         .setup(move |app| {
             let menu = tray_menu(app.handle(), "it")?;
@@ -387,6 +438,11 @@ pub fn run() {
                 if let Some(w) = app.get_webview_window("main") {
                     w.hide().ok();
                 }
+            }
+            let shortcuts = state.0.lock().unwrap().store.settings.shortcuts.clone();
+            automation::register_shortcuts(app.handle(), &state, &shortcuts);
+            if let Err(e) = automation::configure_api(app.handle(), &state) {
+                eprintln!("GregCam: {e}");
             }
             spawn_watcher(app.handle().clone(), state.clone());
             Ok(())

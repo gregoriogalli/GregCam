@@ -16,6 +16,7 @@
       <button data-tab="image" class="active" role="tab">Immagine</button>
       <button data-tab="optics" role="tab">Ottica</button>
       <button data-tab="profiles" role="tab">Profili</button>
+      <button data-tab="auto" role="tab">Automazioni</button>
       <button data-tab="prefs" role="tab">Preferenze</button>
     </nav>
     <main>
@@ -52,8 +53,40 @@
           <p class="hint">I valori vengono tradotti: stessi kelvin e stessi tempi di esposizione, le altre regolazioni in proporzione rispetto al valore di fabbrica di ciascuna camera. Due sensori diversi non danno mai un'immagine identica: rifinisci a occhio.</p>
         </div>
         <div class="card">
+          <h2>Esporta e importa</h2>
+          <div class="row">
+            <button id="profiles-export">Esporta i profili</button>
+            <button id="profiles-import">Importa profili</button>
+          </div>
+          <p class="hint">Un file con tutti i profili, da portare su un altro computer. I profili di camere che lì non ci sono vengono assegnati alla camera selezionata.</p>
+        </div>
+        <div class="card">
           <h2>Valori di fabbrica</h2>
           <button id="reset-defaults">Ripristina i default della camera</button>
+        </div>
+      </section>
+      <section id="auto" class="tab">
+        <div class="card">
+          <h2>Scorciatoie da tastiera</h2>
+          <p class="hint">Funzionano anche con GregCam in background. Il profilo viene caricato su tutte le camere collegate che hanno un profilo con quel nome.</p>
+          <div id="shortcut-list" class="rules"></div>
+          <button id="shortcut-add">Aggiungi scorciatoia</button>
+        </div>
+        <div class="card">
+          <h2>Profilo automatico per app</h2>
+          <p class="hint">Quando si apre l'app indicata (basta una parte del nome, es. obs, zoom, FaceTime) GregCam carica il profilo.</p>
+          <div id="app-rule-list" class="rules"></div>
+          <button id="app-rule-add">Aggiungi regola</button>
+        </div>
+        <div class="card">
+          <h2>Comandi per OBS e Stream Deck</h2>
+          <label class="check"><input type="checkbox" id="api-enabled" /> Accetta comandi da questo computer</label>
+          <div class="row">
+            <label for="api-port" class="hint">Porta</label>
+            <input id="api-port" type="text" inputmode="numeric" />
+          </div>
+          <p class="hint">Apri questi indirizzi da Stream Deck (azione "Sito web" o richiesta HTTP) o da OBS (Advanced Scene Switcher):</p>
+          <pre id="api-examples" class="code"></pre>
         </div>
       </section>
       <section id="prefs" class="tab">

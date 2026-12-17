@@ -89,6 +89,33 @@ const EN: Record<string, string> = {
   "Cerca aggiornamenti": "Check for updates",
   "Installa e riavvia": "Install and restart",
   "Versione - beta": "Version - beta",
+  // Automazioni
+  "Automazioni": "Automation",
+  "Scorciatoie da tastiera": "Keyboard shortcuts",
+  "Funzionano anche con GregCam in background. Il profilo viene caricato su tutte le camere collegate che hanno un profilo con quel nome.":
+    "They work with GregCam in the background too. The profile is loaded on every connected camera that has a profile with that name.",
+  "Aggiungi scorciatoia": "Add shortcut",
+  "Profilo automatico per app": "Automatic profile per app",
+  "Quando si apre l'app indicata (basta una parte del nome, es. obs, zoom, FaceTime) GregCam carica il profilo.":
+    "When the app opens (part of its name is enough, e.g. obs, zoom, FaceTime) GregCam loads the profile.",
+  "Aggiungi regola": "Add rule",
+  "Comandi per OBS e Stream Deck": "Commands for OBS and Stream Deck",
+  "Accetta comandi da questo computer": "Accept commands from this computer",
+  "Porta": "Port",
+  "Apri questi indirizzi da Stream Deck (azione \"Sito web\" o richiesta HTTP) o da OBS (Advanced Scene Switcher):":
+    "Open these addresses from Stream Deck (\"Website\" action or HTTP request) or from OBS (Advanced Scene Switcher):",
+  "Premi la combinazione": "Press the key combination",
+  "Rimuovi": "Remove",
+  "Sera": "Evening",
+  "Prima salva almeno un profilo": "Save at least one profile first",
+  "Porta non valida: usa un numero tra 1024 e 65535": "Invalid port: use a number between 1024 and 65535",
+  "Esporta e importa": "Export and import",
+  "Esporta i profili": "Export profiles",
+  "Importa profili": "Import profiles",
+  "Un file con tutti i profili, da portare su un altro computer. I profili di camere che lì non ci sono vengono assegnati alla camera selezionata.":
+    "One file with all profiles, to take to another computer. Profiles of cameras that are not there are assigned to the selected camera.",
+  "Esportati {0} profili": "Exported {0} profiles",
+  "Importati {0} profili": "Imported {0} profiles",
   // Messaggi
   "Doppio clic per il valore di fabbrica": "Double-click for the factory value",
   "Questa camera non espone controlli in questa sezione.": "This camera exposes no controls in this section.",
@@ -174,6 +201,9 @@ const EN_ERRORS: [RegExp, string][] = [
   [/Camera collegata:/g, "Linked camera:"],
   [/Il profilo ha bisogno di un nome/g, "The profile needs a name"],
   [/Profilo non trovato/g, "Profile not found"],
+  [/scorciatoia non disponibile/g, "shortcut not available"],
+  [/porta (\d+) non disponibile/g, "port $1 not available"],
+  [/file non riconosciuto: non è un file di profili GregCam/g, "unrecognized file: not a GregCam profiles file"],
 ];
 
 export function tError(msg: string): string {

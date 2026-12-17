@@ -73,3 +73,12 @@ footer.error { color: var(--warn); }
 .credits a { color: var(--accent); text-decoration: none; overflow-wrap: normal; white-space: nowrap; }
 .credits a:hover { text-decoration: underline; }
 .credits .hint { margin: 4px 0 0; }
+
+.rules { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.rules .row { margin-bottom: 0; }
+.rules input.keys { flex: 1; cursor: pointer; }
+.rules input.app { flex: 1; }
+.rules select { flex: 1; }
+.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; white-space: pre-wrap; word-break: break-all; margin: 0; user-select: text; }
+#api-port { width: 90px; flex: 0 0 90px; }
+nav button { padding: 8px 7px; }

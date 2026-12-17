@@ -5,6 +5,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { lang, langSetting, setLangSetting, t, tError, translatePage } from "./i18n";
 
 type ControlId =
@@ -28,7 +29,18 @@ interface Control {
 }
 interface Camera { id: string; name: string; vendor_id: number | null; product_id: number | null }
 interface Profile { name: string; camera_id: string; values: Record<string, number>; load_at_start: boolean }
-interface Settings { rewrite_interval_secs: number; read_auto_interval_secs: number; hide_tray_icon: boolean; linked_cameras: [string, string] | null }
+interface Shortcut { accelerator: string; profile: string }
+interface AppRule { app: string; profile: string }
+interface Settings {
+  rewrite_interval_secs: number;
+  read_auto_interval_secs: number;
+  hide_tray_icon: boolean;
+  linked_cameras: [string, string] | null;
+  shortcuts: Shortcut[];
+  app_rules: AppRule[];
+  api_enabled: boolean;
+  api_port: number;
+}
 interface VideoMode { width: number; height: number; fps: number | null; format: string }
 
 const LABELS: Record<ControlId, string> = {
@@ -79,7 +91,16 @@ const status = $("status");
 
 let cameras: Camera[] = [];
 let controls: Control[] = [];
-let settings: Settings = { rewrite_interval_secs: 0, read_auto_interval_secs: 0, hide_tray_icon: false, linked_cameras: null };
+let settings: Settings = {
+  rewrite_interval_secs: 0,
+  read_auto_interval_secs: 0,
+  hide_tray_icon: false,
+  linked_cameras: null,
+  shortcuts: [],
+  app_rules: [],
+  api_enabled: false,
+  api_port: 47800,
+};
 let readAutoTimer: number | undefined;
 let statusTimer: number | undefined;
 
@@ -357,6 +378,8 @@ async function loadProfiles() {
   for (const id of ["profile-apply", "profile-update", "profile-delete", "profile-startup"]) {
     $<HTMLButtonElement>(id).disabled = view.profiles.length === 0;
   }
+  const names = await invoke<string[]>("all_profile_names").catch(() => profileNames);
+  if (names.join("\n") !== profileNames.join("\n")) await loadAutomations();
 }
 
 function reportErrors(errors: string[], ok: string) {
@@ -553,6 +576,207 @@ function wireUpdates() {
   if (auto.checked) setTimeout(() => checkUpdates(false), 3000);
 }
 
+// ---------- Automazioni ----------
+
+let profileNames: string[] = [];
+
+async function saveSettingsReport() {
+  try {
+    const problems = await invoke<string[]>("set_settings", { settings });
+    if (problems.length) say(problems.join("; "), true);
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+/** Trasforma un tasto premuto nel formato delle scorciatoie di Tauri. */
+function acceleratorFrom(e: KeyboardEvent): string | null {
+  const code = e.code;
+  let key: string | null = null;
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^Numpad[0-9]$/.test(code)) key = "num" + code.slice(6);
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) key = code;
+  else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Home", "End", "PageUp", "PageDown"].includes(code)) key = code.replace("Arrow", "");
+  if (!key) return null;
+  const mods: string[] = [];
+  if (e.ctrlKey || e.metaKey) mods.push("CommandOrControl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  const isF = /^F\d+$/.test(key);
+  if (!mods.length && !isF) return null; // senza modificatori ruberebbe i tasti normali
+  return [...mods, key].join("+");
+}
+
+function prettyAccelerator(a: string): string {
+  const mac = navigator.platform.toLowerCase().includes("mac");
+  return a
+    .replace("CommandOrControl", mac ? "⌘" : "Ctrl")
+    .replace("Alt", mac ? "⌥" : "Alt")
+    .replace("Shift", mac ? "⇧" : "Shift")
+    .replace(/\+/g, mac ? "" : "+");
+}
+
+function profileSelect(value: string, onChange: (v: string) => void): HTMLSelectElement {
+  const sel = document.createElement("select");
+  const names = profileNames.includes(value) || !value ? profileNames : [value, ...profileNames];
+  sel.replaceChildren(
+    ...names.map((n) => {
+      const o = document.createElement("option");
+      o.value = n;
+      o.textContent = n;
+      return o;
+    }),
+  );
+  sel.value = value || names[0] || "";
+  sel.addEventListener("change", () => onChange(sel.value));
+  return sel;
+}
+
+function removeButton(onClick: () => void): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.className = "icon danger";
+  b.textContent = "×";
+  b.title = t("Rimuovi");
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderShortcuts() {
+  const list = $("shortcut-list");
+  list.replaceChildren(
+    ...settings.shortcuts.map((s, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const keys = document.createElement("input");
+      keys.className = "keys";
+      keys.readOnly = true;
+      keys.value = s.accelerator ? prettyAccelerator(s.accelerator) : "";
+      keys.placeholder = t("Premi la combinazione");
+      keys.addEventListener("keydown", (e) => {
+        e.preventDefault();
+        const acc = acceleratorFrom(e);
+        if (!acc) return;
+        settings.shortcuts[i].accelerator = acc;
+        keys.value = prettyAccelerator(acc);
+        saveSettingsReport();
+      });
+      const sel = profileSelect(s.profile, (v) => {
+        settings.shortcuts[i].profile = v;
+        saveSettingsReport();
+      });
+      row.append(keys, sel, removeButton(() => {
+        settings.shortcuts.splice(i, 1);
+        renderShortcuts();
+        saveSettingsReport();
+      }));
+      return row;
+    }),
+  );
+}
+
+function renderAppRules() {
+  const list = $("app-rule-list");
+  list.replaceChildren(
+    ...settings.app_rules.map((r, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const app = document.createElement("input");
+      app.type = "text";
+      app.className = "app";
+      app.value = r.app;
+      app.placeholder = "obs, zoom, FaceTime...";
+      app.addEventListener("change", () => {
+        settings.app_rules[i].app = app.value.trim();
+        saveSettingsReport();
+      });
+      const sel = profileSelect(r.profile, (v) => {
+        settings.app_rules[i].profile = v;
+        saveSettingsReport();
+      });
+      row.append(app, sel, removeButton(() => {
+        settings.app_rules.splice(i, 1);
+        renderAppRules();
+        saveSettingsReport();
+      }));
+      return row;
+    }),
+  );
+}
+
+function renderApiExamples() {
+  const base = `http://127.0.0.1:${settings.api_port}`;
+  const first = profileNames[0] ?? t("Sera");
+  $("api-examples").textContent = [
+    `${base}/profile/${encodeURIComponent(first)}`,
+    `${base}/profiles`,
+    `${base}/cameras`,
+    `${base}/set?camera=<id>&control=brightness&value=0`,
+  ].join("\n");
+  $("api-examples").style.opacity = settings.api_enabled ? "1" : "0.5";
+}
+
+async function loadAutomations() {
+  profileNames = await invoke<string[]>("all_profile_names").catch(() => []);
+  renderShortcuts();
+  renderAppRules();
+  renderApiExamples();
+}
+
+function wireAutomations() {
+  $("shortcut-add").addEventListener("click", () => {
+    if (!profileNames.length) return say(t("Prima salva almeno un profilo"), true);
+    settings.shortcuts.push({ accelerator: "", profile: profileNames[0] });
+    renderShortcuts();
+  });
+  $("app-rule-add").addEventListener("click", () => {
+    if (!profileNames.length) return say(t("Prima salva almeno un profilo"), true);
+    settings.app_rules.push({ app: "", profile: profileNames[0] });
+    renderAppRules();
+  });
+  const enabled = $<HTMLInputElement>("api-enabled");
+  const port = $<HTMLInputElement>("api-port");
+  enabled.checked = settings.api_enabled;
+  port.value = String(settings.api_port);
+  enabled.addEventListener("change", () => {
+    settings.api_enabled = enabled.checked;
+    renderApiExamples();
+    saveSettingsReport();
+  });
+  port.addEventListener("change", () => {
+    const n = Number(port.value);
+    if (!Number.isInteger(n) || n < 1024 || n > 65535) {
+      port.value = String(settings.api_port);
+      return say(t("Porta non valida: usa un numero tra 1024 e 65535"), true);
+    }
+    settings.api_port = n;
+    renderApiExamples();
+    saveSettingsReport();
+  });
+
+  $("profiles-export").addEventListener("click", async () => {
+    const path = await saveDialog({ defaultPath: "gregcam-profili.json", filters: [{ name: "GregCam", extensions: ["json"] }] });
+    if (!path) return;
+    try {
+      const n = await invoke<number>("export_profiles", { path });
+      say(t("Esportati {0} profili", n));
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+  $("profiles-import").addEventListener("click", async () => {
+    const path = await openDialog({ multiple: false, filters: [{ name: "GregCam", extensions: ["json"] }] });
+    if (!path || Array.isArray(path)) return;
+    try {
+      const n = await invoke<number>("import_profiles", { path, cameraId: currentCamera() || null });
+      say(t("Importati {0} profili", n));
+      await Promise.all([loadProfiles(), loadAutomations()]);
+    } catch (e) {
+      say(String(e), true);
+    }
+  });
+}
+
 function wireLanguage() {
   const sel = $<HTMLSelectElement>("pref-lang");
   sel.value = langSetting();
@@ -574,9 +798,13 @@ async function init() {
   $<HTMLInputElement>("pref-hide-tray").checked = settings.hide_tray_icon;
   $<HTMLInputElement>("pref-autostart").checked = await isEnabled().catch(() => false);
   scheduleReadAuto();
+  wireAutomations();
+  await loadAutomations();
   await loadCameras();
   await listen("cameras-changed", loadCameras);
-  await listen("profile-applied", loadControls);
+  await listen("profile-applied", async () => {
+    await Promise.all([loadControls(), loadProfiles()]);
+  });
 }
 
 init();

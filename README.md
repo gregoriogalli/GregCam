@@ -11,6 +11,11 @@ Regola i controlli hardware della webcam (esposizione, guadagno, fuoco, bilancia
 - **Riapplica da solo il profilo** quando la camera si ricollega, il computer esce dallo stop o, se vuoi, a intervalli regolari, per le camere che tornano ai default.
 - Legge i valori che la camera sceglie in automatico, per partire da lì e passare al manuale.
 - Vive nella barra dei menu o nella tray, si avvia al login.
+- **Scorciatoie da tastiera globali** per caricare un profilo (es. "Giorno", "Sera") su tutte le camere che lo hanno.
+- **Profilo automatico per app**: quando si apre OBS, Zoom o FaceTime carica il profilo scelto.
+- **Esporta e importa i profili** in un file, per portarli su un altro computer.
+- **Comandi per OBS e Stream Deck**: un piccolo server locale, spento di default e raggiungibile solo da questo computer (`http://127.0.0.1:47800/profile/Sera`, `/profiles`, `/cameras`, `/set?camera=...&control=...&value=...`).
+- Interfaccia in italiano e inglese.
 
 ## Piattaforme e limiti
 
@@ -74,7 +79,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## Privacy
 
-GregCam non raccoglie né invia dati. L'unica connessione è il controllo degli aggiornamenti sulle release di GitHub di questo repository, disattivabile in Preferenze.
+GregCam non raccoglie né invia dati. L'unica connessione è il controllo degli aggiornamenti sulle release di GitHub di questo repository, disattivabile in Preferenze. Il server per OBS e Stream Deck, se lo attivi, ascolta solo su 127.0.0.1 e non è raggiungibile da altri computer.
 
 ## Licenza
 

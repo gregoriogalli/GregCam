@@ -16,7 +16,7 @@ pub struct Profile {
     pub load_at_start: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// Ogni quanti secondi riscrivere i valori del profilo attivo (0 = mai).
     #[serde(default)]
@@ -29,6 +29,76 @@ pub struct Settings {
     /// Due camere collegate: ogni modifica a una viene tradotta sull'altra.
     #[serde(default)]
     pub linked_cameras: Option<(String, String)>,
+    /// Scorciatoie globali: combinazione di tasti -> nome del profilo.
+    #[serde(default)]
+    pub shortcuts: Vec<Shortcut>,
+    /// Profilo automatico quando si apre un'app.
+    #[serde(default)]
+    pub app_rules: Vec<AppRule>,
+    /// Interfaccia di comando locale (solo 127.0.0.1) per OBS e Stream Deck.
+    #[serde(default)]
+    pub api_enabled: bool,
+    #[serde(default = "default_api_port")]
+    pub api_port: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            rewrite_interval_secs: 0,
+            read_auto_interval_secs: 0,
+            hide_tray_icon: false,
+            linked_cameras: None,
+            shortcuts: Vec::new(),
+            app_rules: Vec::new(),
+            api_enabled: false,
+            api_port: DEFAULT_API_PORT,
+        }
+    }
+}
+
+pub const DEFAULT_API_PORT: u16 = 47800;
+
+fn default_api_port() -> u16 {
+    DEFAULT_API_PORT
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Shortcut {
+    /// Formato Tauri, es. "CommandOrControl+Alt+1".
+    pub accelerator: String,
+    pub profile: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AppRule {
+    /// Nome del processo o parte di esso, es. "obs", "zoom", "FaceTime".
+    pub app: String,
+    pub profile: String,
+}
+
+/// File di esportazione dei profili.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProfilesFile {
+    pub format: String,
+    pub version: u32,
+    pub profiles: Vec<Profile>,
+}
+
+pub const PROFILES_FORMAT: &str = "gregcam-profiles";
+
+impl ProfilesFile {
+    pub fn new(profiles: Vec<Profile>) -> Self {
+        ProfilesFile { format: PROFILES_FORMAT.into(), version: 1, profiles }
+    }
+
+    pub fn parse(text: &str) -> Result<Self> {
+        let f: ProfilesFile = serde_json::from_str(text)?;
+        if f.format != PROFILES_FORMAT {
+            return Err(crate::Error::Unsupported("file non riconosciuto: non è un file di profili GregCam"));
+        }
+        Ok(f)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
