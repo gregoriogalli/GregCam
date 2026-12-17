@@ -56,6 +56,14 @@ Prima versione. I tre backend compilano e l'interfaccia gira con la camera dimos
 
 Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca (LED e riduzione rumore Logitech), camera virtuale con correzioni software per la camera interna dei Mac.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ruoli, privacy e regole: [Code signing policy](docs/CODE_SIGNING_POLICY.md).
+
+## Privacy
+
+GregCam non raccoglie né invia dati. L'unica connessione è il controllo degli aggiornamenti sulle release di GitHub di questo repository, disattivabile in Preferenze.
+
 ## Licenza
 
 GregCam è di Gregorio Galli ed è distribuita con licenza [Apache 2.0](LICENSE).

@@ -317,6 +317,8 @@ pub fn run() {
     let state = AppState(Arc::new(Mutex::new(Inner { store, active: HashMap::new(), controls_cache: HashMap::new() })));
 
     tauri::Builder::default()
+        // Va registrato per primo: un secondo avvio riapre la finestra della copia gia attiva.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
