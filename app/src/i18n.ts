@@ -35,6 +35,7 @@ const EN: Record<string, string> = {
   "Fuoco": "Focus",
   "Inquadratura": "Framing",
   "Luce": "Light",
+  "Orizzontale e Verticale agiscono solo con lo zoom attivo.": "Pan and tilt only work when zoomed in.",
   // Schede e intestazione
   "Camera": "Camera",
   "Aggiorna elenco camere": "Refresh camera list",
