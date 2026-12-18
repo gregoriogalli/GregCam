@@ -228,6 +228,13 @@ function renderControls() {
     const h = document.createElement("h2");
     h.textContent = t(title);
     card.append(h, ...items.map(renderControl));
+    // Su molte camere pan e tilt sono digitali: con lo zoom al minimo non si vede nessun effetto.
+    if (items.some((c) => c.id === "zoom") && items.some((c) => c.id === "pan" || c.id === "tilt")) {
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = t("Orizzontale e Verticale agiscono solo con lo zoom attivo.");
+      card.append(hint);
+    }
     $(tab).append(card);
   }
   for (const tab of ["image", "optics"]) {
