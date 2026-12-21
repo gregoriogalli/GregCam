@@ -81,7 +81,7 @@ jobs:
           # Solo da "Run workflow" con release attivo: installer e latest.json in una release.
           # Non e una pre-release, altrimenti l'aggiornamento automatico (releases/latest) non la vede.
           tagName: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'v__VERSION__' || '' }}
-          releaseName: GregCam v__VERSION__
+          releaseName: GregCamSettings v__VERSION__
           releaseBody: |
             Versione beta. Mac: dopo il primo avvio bloccato, Impostazioni di Sistema > Privacy e sicurezza > "Apri comunque" (istruzioni anche nel file LEGGIMI dentro il DMG). Windows: installer non ancora firmati, istruzioni nel file LEGGIMI-Windows.txt qui sotto (SmartScreen e Smart App Control).
             Mac: after the first blocked launch, System Settings > Privacy & Security > "Open Anyway" (instructions also in the LEGGIMI file inside the DMG). Windows: see LEGGIMI-Windows.txt below (SmartScreen and Smart App Control).
@@ -118,7 +118,7 @@ jobs:
           gh release upload "v$VERSION" LEGGIMI-Windows.txt --clobber
       - uses: actions/upload-artifact@v4
         with:
-          name: GregCam-${{ matrix.platform }}
+          name: GregCamSettings-${{ matrix.platform }}
           path: |
             target/**/release/bundle/dmg/*.dmg
             target/**/release/bundle/msi/*.msi

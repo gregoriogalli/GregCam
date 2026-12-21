@@ -95,9 +95,28 @@ impl ProfilesFile {
     pub fn parse(text: &str) -> Result<Self> {
         let f: ProfilesFile = serde_json::from_str(text)?;
         if f.format != PROFILES_FORMAT {
-            return Err(crate::Error::Unsupported("file non riconosciuto: non è un file di profili GregCam"));
+            return Err(crate::Error::Unsupported("file non riconosciuto: non è un file di profili GregCamSettings"));
         }
         Ok(f)
+    }
+}
+
+/// Cartella di configurazione. Fino alla 0.3 l'app si chiamava GregCam e usava
+/// la cartella "GregCam": al primo avvio viene spostata nella nuova.
+const CONFIG_DIR: &str = "GregCamSettings";
+const LEGACY_CONFIG_DIR: &str = "GregCam";
+
+fn migrate_legacy_dir(old: &std::path::Path, new: &std::path::Path) {
+    let old_file = old.join("profiles.json");
+    if new.join("profiles.json").exists() || !old_file.exists() {
+        return;
+    }
+    if !new.exists() && std::fs::rename(old, new).is_ok() {
+        return;
+    }
+    // Rinomina non riuscita (cartella nuova gia presente o su un altro disco): copio il file.
+    if std::fs::create_dir_all(new).is_ok() {
+        let _ = std::fs::copy(&old_file, new.join("profiles.json"));
     }
 }
 
@@ -113,10 +132,10 @@ pub struct ProfileStore {
 
 impl ProfileStore {
     pub fn default_path() -> PathBuf {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("GregCam")
-            .join("profiles.json")
+        let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
+        let dir = base.join(CONFIG_DIR);
+        migrate_legacy_dir(&base.join(LEGACY_CONFIG_DIR), &dir);
+        dir.join("profiles.json")
     }
 
     pub fn load() -> Result<Self> {
@@ -215,5 +234,21 @@ mod tests {
         let loaded = ProfileStore::load_from(path).unwrap();
         assert_eq!(loaded.profiles, s.profiles);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn legacy_config_dir_is_moved() {
+        let base = std::env::temp_dir().join(format!("gcs-migr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (old, new) = (base.join("GregCam"), base.join("GregCamSettings"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("profiles.json"), b"{}").unwrap();
+        migrate_legacy_dir(&old, &new);
+        assert!(new.join("profiles.json").exists());
+        assert!(!old.exists());
+        // Una seconda volta non tocca nulla.
+        migrate_legacy_dir(&old, &new);
+        assert!(new.join("profiles.json").exists());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

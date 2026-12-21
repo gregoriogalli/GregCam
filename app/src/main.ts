@@ -534,7 +534,7 @@ async function checkUpdates(manual: boolean) {
     if (pendingUpdate) {
       info.textContent = t("Versione installata: {0} · disponibile la {1}", current, pendingUpdate.version);
       install.hidden = false;
-      say(t("È disponibile GregCam {0}: installala da Preferenze", pendingUpdate.version));
+      say(t("È disponibile GregCamSettings {0}: installala da Preferenze", pendingUpdate.version));
     } else {
       info.textContent = t("Versione installata: {0} · è la più recente", current);
       install.hidden = true;
@@ -771,7 +771,7 @@ function wireAutomations() {
   });
 
   $("profiles-export").addEventListener("click", async () => {
-    const path = await saveDialog({ defaultPath: "gregcam-profili.json", filters: [{ name: "GregCam", extensions: ["json"] }] });
+    const path = await saveDialog({ defaultPath: "gregcam-profili.json", filters: [{ name: "GregCamSettings", extensions: ["json"] }] });
     if (!path) return;
     try {
       const n = await invoke<number>("export_profiles", { path });
@@ -781,7 +781,7 @@ function wireAutomations() {
     }
   });
   $("profiles-import").addEventListener("click", async () => {
-    const path = await openDialog({ multiple: false, filters: [{ name: "GregCam", extensions: ["json"] }] });
+    const path = await openDialog({ multiple: false, filters: [{ name: "GregCamSettings", extensions: ["json"] }] });
     if (!path || Array.isArray(path)) return;
     try {
       const n = await invoke<number>("import_profiles", { path, cameraId: currentCamera() || null });

@@ -1,4 +1,4 @@
-//! GregCam: comandi esposti all'interfaccia e "guardiano" in background che
+//! GregCamSettings: comandi esposti all'interfaccia e "guardiano" in background che
 //! riapplica i profili quando la camera ricompare, il computer si risveglia o
 //! scatta il timer di riscrittura.
 
@@ -350,7 +350,7 @@ fn spawn_watcher(app: AppHandle, state: AppState) {
 
 /// Menu dell'icona nella barra, nella lingua dell'interfaccia.
 fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let (open_label, quit_label) = if lang == "en" { ("Open GregCam", "Quit") } else { ("Apri GregCam", "Esci") };
+    let (open_label, quit_label) = if lang == "en" { ("Open GregCamSettings", "Quit") } else { ("Apri GregCamSettings", "Esci") };
     let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
     Menu::with_items(app, &[&open, &quit])
@@ -374,6 +374,32 @@ fn show_main(app: &AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Fino alla 0.3 l'app si chiamava GregCam e l'avvio al login era registrato con
+/// quel nome. Su Mac e Linux tolgo la voce vecchia e la ricreo col nome nuovo
+/// (su Windows lo fa l'installer, vedi windows/hooks.nsh).
+fn migrate_legacy_autostart(app: &tauri::AppHandle) {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
+        #[cfg(target_os = "macos")]
+        let old = home.join("Library/LaunchAgents/GregCam.plist");
+        #[cfg(target_os = "linux")]
+        let old = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"))
+            .join("autostart/GregCam.desktop");
+        if old.exists() && std::fs::remove_file(&old).is_ok() {
+            if let Err(e) = app.autolaunch().enable() {
+                eprintln!("GregCamSettings: avvio al login non migrato: {e}");
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = app;
+}
+
 pub fn run() {
     let store = ProfileStore::load().unwrap_or_default();
     let state = AppState(Arc::new(Mutex::new(Inner { store, active: HashMap::new(), controls_cache: HashMap::new() })));
@@ -417,7 +443,7 @@ pub fn run() {
             let hide_icon = state.0.lock().unwrap().store.settings.hide_tray_icon;
             let tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("icona mancante"))
-                .tooltip("GregCam")
+                .tooltip("GregCamSettings")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -439,10 +465,11 @@ pub fn run() {
                     w.hide().ok();
                 }
             }
+            migrate_legacy_autostart(app.handle());
             let shortcuts = state.0.lock().unwrap().store.settings.shortcuts.clone();
             automation::register_shortcuts(app.handle(), &state, &shortcuts);
             if let Err(e) = automation::configure_api(app.handle(), &state) {
-                eprintln!("GregCam: {e}");
+                eprintln!("GregCamSettings: {e}");
             }
             spawn_watcher(app.handle().clone(), state.clone());
             Ok(())
@@ -455,5 +482,5 @@ pub fn run() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("errore all'avvio di GregCam");
+        .expect("errore all'avvio di GregCamSettings");
 }

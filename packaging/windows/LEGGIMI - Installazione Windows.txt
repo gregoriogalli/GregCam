@@ -1,4 +1,4 @@
-GregCam per Windows - Installazione
+GregCamSettings per Windows - Installazione
 ===================================
 
 Scarica GregCam_x.y.z_x64-setup.exe (consigliato) oppure il file .msi
@@ -16,20 +16,20 @@ non permette eccezioni per la singola app. Le possibilità sono:
 - aspettare la versione firmata (la firma tramite SignPath Foundation è in arrivo);
 - oppure disattivare temporaneamente Smart App Control da Sicurezza di Windows >
   Controllo app e browser > Impostazioni di Controllo intelligente delle app,
-  installare e provare GregCam, e poi riattivarlo dallo stesso punto
+  installare e provare GregCamSettings, e poi riattivarlo dallo stesso punto
   (con gli aggiornamenti recenti di Windows si può riattivare senza reinstallare).
 
 Dopo l'installazione
 --------------------
-GregCam resta attiva vicino all'orologio quando chiudi la finestra, per
-riapplicare i profili: per riaprirla clicca la sua icona e scegli "Apri GregCam".
+GregCamSettings resta attiva vicino all'orologio quando chiudi la finestra, per
+riapplicare i profili: per riaprirla clicca la sua icona e scegli "Apri GregCamSettings".
 Si disinstalla da Impostazioni > App > App installate.
 
-GregCam è open source (licenza Apache 2.0): https://github.com/gregoriogalli/GregCam
+GregCamSettings è open source (licenza Apache 2.0): https://github.com/gregoriogalli/GregCam
 Autore: Gregorio Galli - youtube.com/@gregoriogalli - gregoriogalli.substack.com
 
 
-GregCam for Windows - Installation
+GregCamSettings for Windows - Installation
 ==================================
 
 Download GregCam_x.y.z_x64-setup.exe (recommended) or the .msi file
@@ -46,15 +46,15 @@ If Smart App Control is on, Windows blocks unsigned apps and does not allow
 exceptions for a single app. Your options are:
 - wait for the signed version (signing through SignPath Foundation is on its way);
 - or temporarily turn off Smart App Control in Windows Security >
-  App & browser control > Smart App Control settings, install and try GregCam,
+  App & browser control > Smart App Control settings, install and try GregCamSettings,
   then turn it back on from the same place (recent Windows updates allow
   turning it back on without reinstalling).
 
 After installation
 ------------------
-GregCam keeps running next to the clock when you close the window, so it can
-reapply profiles: to reopen it, click its icon and choose "Open GregCam".
+GregCamSettings keeps running next to the clock when you close the window, so it can
+reapply profiles: to reopen it, click its icon and choose "Open GregCamSettings".
 Uninstall it from Settings > Apps > Installed apps.
 
-GregCam is open source (Apache 2.0 license): https://github.com/gregoriogalli/GregCam
+GregCamSettings is open source (Apache 2.0 license): https://github.com/gregoriogalli/GregCam
 Author: Gregorio Galli - youtube.com/@gregoriogalli - gregoriogalli.substack.com
