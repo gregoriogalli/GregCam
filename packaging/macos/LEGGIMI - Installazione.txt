@@ -1,38 +1,38 @@
-GregCam per Mac - Installazione
+GregCamSettings per Mac - Installazione
 ===============================
 
-1. Trascina GregCam nella cartella Applicazioni.
-2. Apri GregCam dalla cartella Applicazioni. La prima volta macOS la blocca,
+1. Trascina GregCamSettings nella cartella Applicazioni.
+2. Apri GregCamSettings dalla cartella Applicazioni. La prima volta macOS la blocca,
    perché l'app non è ancora firmata da Apple: chiudi l'avviso.
 3. Apri Impostazioni di Sistema > Privacy e sicurezza. In fondo trovi
-   "GregCam è stata bloccata": clicca "Apri comunque" e conferma.
-   Da quel momento GregCam si apre normalmente.
+   "GregCamSettings è stata bloccata": clicca "Apri comunque" e conferma.
+   Da quel momento GregCamSettings si apre normalmente.
 
 Se macOS dice che l'app "è danneggiata", apri il Terminale e incolla:
 
-   xattr -cr /Applications/GregCam.app
+   xattr -cr /Applications/GregCamSettings.app
 
 poi riaprila.
 
-GregCam è open source (licenza Apache 2.0): https://github.com/gregoriogalli/GregCam
+GregCamSettings è open source (licenza Apache 2.0): https://github.com/gregoriogalli/GregCam
 Autore: Gregorio Galli - youtube.com/@gregoriogalli - gregoriogalli.substack.com
 
 
-GregCam for Mac - Installation
+GregCamSettings for Mac - Installation
 ==============================
 
-1. Drag GregCam into the Applications folder.
-2. Open GregCam from Applications. The first time macOS blocks it, because
+1. Drag GregCamSettings into the Applications folder.
+2. Open GregCamSettings from Applications. The first time macOS blocks it, because
    the app is not signed by Apple yet: close the warning.
 3. Open System Settings > Privacy & Security. At the bottom you will see
-   "GregCam was blocked": click "Open Anyway" and confirm.
-   From then on GregCam opens normally.
+   "GregCamSettings was blocked": click "Open Anyway" and confirm.
+   From then on GregCamSettings opens normally.
 
 If macOS says the app "is damaged", open Terminal and paste:
 
-   xattr -cr /Applications/GregCam.app
+   xattr -cr /Applications/GregCamSettings.app
 
 then open it again.
 
-GregCam is open source (Apache 2.0 license): https://github.com/gregoriogalli/GregCam
+GregCamSettings is open source (Apache 2.0 license): https://github.com/gregoriogalli/GregCam
 Author: Gregorio Galli - youtube.com/@gregoriogalli - gregoriogalli.substack.com

@@ -66,7 +66,7 @@ const EN: Record<string, string> = {
   // Preferenze
   "Lingua": "Language",
   "Automatica (lingua del sistema)": "Automatic (system language)",
-  "Avvia GregCam al login": "Start GregCam at login",
+  "Avvia GregCamSettings al login": "Start GregCamSettings at login",
   "Nascondi l'icona nella barra": "Hide the menu bar / tray icon",
   "Riscrivi il profilo attivo": "Rewrite the active profile",
   "Per le camere o le app di videochiamata che riportano i valori a default. Il profilo viene comunque riscritto quando la camera si ricollega o il computer esce dallo stop.":
@@ -94,12 +94,12 @@ const EN: Record<string, string> = {
   // Automazioni
   "Automazioni": "Automation",
   "Scorciatoie da tastiera": "Keyboard shortcuts",
-  "Funzionano anche con GregCam in background. Il profilo viene caricato su tutte le camere collegate che hanno un profilo con quel nome.":
-    "They work with GregCam in the background too. The profile is loaded on every connected camera that has a profile with that name.",
+  "Funzionano anche con GregCamSettings in background. Il profilo viene caricato su tutte le camere collegate che hanno un profilo con quel nome.":
+    "They work with GregCamSettings in the background too. The profile is loaded on every connected camera that has a profile with that name.",
   "Aggiungi scorciatoia": "Add shortcut",
   "Profilo automatico per app": "Automatic profile per app",
-  "Quando si apre l'app indicata (basta una parte del nome, es. obs, zoom, FaceTime) GregCam carica il profilo.":
-    "When the app opens (part of its name is enough, e.g. obs, zoom, FaceTime) GregCam loads the profile.",
+  "Quando si apre l'app indicata (basta una parte del nome, es. obs, zoom, FaceTime) GregCamSettings carica il profilo.":
+    "When the app opens (part of its name is enough, e.g. obs, zoom, FaceTime) GregCamSettings loads the profile.",
   "Aggiungi regola": "Add rule",
   "Comandi per OBS e Stream Deck": "Commands for OBS and Stream Deck",
   "Accetta comandi da questo computer": "Accept commands from this computer",
@@ -139,7 +139,7 @@ const EN: Record<string, string> = {
   "Versione installata: {0} · controllo in corso...": "Installed version: {0} · checking...",
   "Versione installata: {0} · disponibile la {1}": "Installed version: {0} · {1} is available",
   "Versione installata: {0} · è la più recente": "Installed version: {0} · up to date",
-  "È disponibile GregCam {0}: installala da Preferenze": "GregCam {0} is available: install it from Preferences",
+  "È disponibile GregCamSettings {0}: installala da Preferenze": "GregCamSettings {0} is available: install it from Preferences",
   "Controllo aggiornamenti non riuscito: {0}": "Update check failed: {0}",
   "Scaricamento {0}%": "Downloading {0}%",
   "Scaricamento...": "Downloading...",
@@ -205,7 +205,7 @@ const EN_ERRORS: [RegExp, string][] = [
   [/Profilo non trovato/g, "Profile not found"],
   [/scorciatoia non disponibile/g, "shortcut not available"],
   [/porta (\d+) non disponibile/g, "port $1 not available"],
-  [/file non riconosciuto: non è un file di profili GregCam/g, "unrecognized file: not a GregCam profiles file"],
+  [/file non riconosciuto: non è un file di profili GregCamSettings/g, "unrecognized file: not a GregCamSettings profiles file"],
 ];
 
 export function tError(msg: string): string {

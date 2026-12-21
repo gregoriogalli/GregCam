@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// I controlli che GregCam conosce. Ogni backend traduce questi id nei
+/// I controlli che GregCamSettings conosce. Ogni backend traduce questi id nei
 /// controlli nativi (selettori UVC, proprieta DirectShow, CID V4L2).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]

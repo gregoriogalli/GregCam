@@ -1,6 +1,6 @@
 [package]
 name = "gregcam-cli"
-description = "Riga di comando di GregCam: elenca camere e controlli, legge e scrive valori, applica profili"
+description = "Riga di comando di GregCamSettings: elenca camere e controlli, legge e scrive valori, applica profili"
 version.workspace = true
 edition.workspace = true
 

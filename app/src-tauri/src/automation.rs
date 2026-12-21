@@ -185,7 +185,7 @@ fn handle(app: &AppHandle, state: &AppState, url: &str) -> (u16, serde_json::Val
         [""] | ["help"] => (
             200,
             json!({
-                "app": "GregCam",
+                "app": "GregCamSettings",
                 "endpoints": [
                     "GET /profiles",
                     "GET /profile/<nome>",

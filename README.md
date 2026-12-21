@@ -1,8 +1,8 @@
-# GregCam
+# GregCamSettings
 
-Regola i controlli hardware della webcam (esposizione, guadagno, fuoco, bilanciamento del bianco, anti-flicker, zoom, colore) su **macOS, Windows e Linux**. Niente anteprima video: GregCam cambia i valori dentro la camera, e li vedi direttamente in FaceTime, Zoom, Meet, OBS.
+Regola i controlli hardware della webcam (esposizione, guadagno, fuoco, bilanciamento del bianco, anti-flicker, zoom, colore) su **macOS, Windows e Linux**. Niente anteprima video: GregCamSettings cambia i valori dentro la camera, e li vedi direttamente in FaceTime, Zoom, Meet, OBS.
 
-<img src="docs/anteprima.png" width="300" alt="Interfaccia di GregCam">
+<img src="docs/anteprima.png" width="300" alt="Interfaccia di GregCamSettings">
 
 ## Cosa fa
 
@@ -63,9 +63,9 @@ Da fare: firma e notarizzazione Apple, firma Windows, controlli estesi per marca
 
 ## Installazione su Mac
 
-L'app non è ancora firmata da Apple. Dopo aver trascinato GregCam in Applicazioni, al primo avvio macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e clicca "Apri comunque". Le stesse istruzioni, in italiano e inglese, sono nel file `LEGGIMI - Installazione.txt` dentro il DMG.
+L'app non è ancora firmata da Apple. Dopo aver trascinato GregCamSettings in Applicazioni, al primo avvio macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e clicca "Apri comunque". Le stesse istruzioni, in italiano e inglese, sono nel file `LEGGIMI - Installazione.txt` dentro il DMG.
 
-**Mac installation (English):** GregCam is not signed by Apple yet. After dragging it to Applications, macOS blocks the first launch: open System Settings > Privacy & Security and click "Open Anyway". The same instructions are in `LEGGIMI - Installazione.txt` inside the DMG.
+**Mac installation (English):** GregCamSettings is not signed by Apple yet. After dragging it to Applications, macOS blocks the first launch: open System Settings > Privacy & Security and click "Open Anyway". The same instructions are in `LEGGIMI - Installazione.txt` inside the DMG.
 
 ## Installazione su Windows
 
@@ -79,9 +79,9 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## Privacy
 
-GregCam non raccoglie né invia dati. L'unica connessione è il controllo degli aggiornamenti sulle release di GitHub di questo repository, disattivabile in Preferenze. Il server per OBS e Stream Deck, se lo attivi, ascolta solo su 127.0.0.1 e non è raggiungibile da altri computer.
+GregCamSettings non raccoglie né invia dati. L'unica connessione è il controllo degli aggiornamenti sulle release di GitHub di questo repository, disattivabile in Preferenze. Il server per OBS e Stream Deck, se lo attivi, ascolta solo su 127.0.0.1 e non è raggiungibile da altri computer.
 
 ## Licenza
 
-GregCam è di Gregorio Galli ed è distribuita con licenza [Apache 2.0](LICENSE).
+GregCamSettings è di Gregorio Galli ed è distribuita con licenza [Apache 2.0](LICENSE).
 Chi la ridistribuisce, anche modificata, deve conservare il file [NOTICE](NOTICE) e citare Gregorio Galli come autore originale.

@@ -1,6 +1,6 @@
 [package]
 name = "gregcam-app"
-description = "GregCam: regola i controlli hardware della webcam"
+description = "GregCamSettings: regola i controlli hardware della webcam"
 version.workspace = true
 edition.workspace = true
 

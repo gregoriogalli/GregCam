@@ -1,4 +1,4 @@
-// GregCam - richieste UVC dirette su macOS via IOKit.
+// GregCamSettings - richieste UVC dirette su macOS via IOKit.
 //
 // Per ogni dispositivo USB cerchiamo l'interfaccia Video Control
 // (classe 14, sottoclasse 1), leggiamo dal descrittore di configurazione

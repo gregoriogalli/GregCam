@@ -1,4 +1,4 @@
-//! GregCam core: legge e scrive i controlli hardware delle webcam.
+//! GregCamSettings core: legge e scrive i controlli hardware delle webcam.
 //!
 //! - macOS: richieste UVC dirette via IOKit (`native/uvc_macos.c`)
 //! - Windows: DirectShow `IAMCameraControl` e `IAMVideoProcAmp`
