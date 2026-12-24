@@ -27,7 +27,7 @@ interface Control {
   unit: "hundred_microseconds" | "log2_seconds" | "kelvin" | null;
   read_only: boolean;
 }
-interface Camera { id: string; name: string; vendor_id: number | null; product_id: number | null }
+interface Camera { id: string; name: string; nickname: string | null; vendor_id: number | null; product_id: number | null }
 interface Profile { name: string; camera_id: string; values: Record<string, number>; load_at_start: boolean }
 interface Shortcut { accelerator: string; profile: string }
 interface AppRule { app: string; profile: string }
@@ -112,6 +112,20 @@ function say(msg: string, isError = false) {
 }
 
 const currentCamera = () => cameraSelect.value;
+
+/** Nickname e nome originale; senza nickname, le camere con lo stesso nome vengono numerate. */
+function cameraLabel(c: Camera): string {
+  if (c.nickname) return `${c.nickname} (${c.name})`;
+  const same = cameras.filter((x) => x.name === c.name);
+  return same.length > 1 ? `${c.name} #${same.indexOf(c) + 1}` : c.name;
+}
+
+function cameraOption(c: Camera): HTMLOptionElement {
+  const o = document.createElement("option");
+  o.value = c.id;
+  o.textContent = cameraLabel(c);
+  return o;
+}
 
 function formatValue(c: Control, v: number): string {
   switch (c.unit) {
@@ -281,14 +295,8 @@ async function loadCameras() {
     cameras = [];
     say(String(e), true);
   }
-  cameraSelect.replaceChildren(
-    ...cameras.map((c) => {
-      const o = document.createElement("option");
-      o.value = c.id;
-      o.textContent = c.name;
-      return o;
-    }),
-  );
+  cameraSelect.replaceChildren(...cameras.map(cameraOption));
+  $<HTMLButtonElement>("nickname-edit").disabled = cameras.length === 0;
   const empty = $("empty");
   empty.hidden = cameras.length > 0;
   empty.textContent =
@@ -298,7 +306,40 @@ async function loadCameras() {
   await onCameraChanged();
 }
 
+/** Camera di cui si sta scrivendo il nickname, null se il campo e chiuso. */
+let editingNickname: string | null = null;
+
+function showNicknameForm(cameraId: string | null) {
+  editingNickname = cameraId;
+  $("nickname-form").hidden = !cameraId;
+  $("nickname-edit").setAttribute("aria-expanded", String(!!cameraId));
+  if (!cameraId) return;
+  const input = $<HTMLInputElement>("nickname");
+  input.value = cameras.find((c) => c.id === cameraId)?.nickname ?? "";
+  input.focus();
+}
+
+function wireNickname() {
+  $("nickname-edit").addEventListener("click", () => showNicknameForm(editingNickname ? null : currentCamera() || null));
+  $("nickname").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") showNicknameForm(null);
+  });
+  $("nickname-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nickname = $<HTMLInputElement>("nickname").value.trim();
+    try {
+      await invoke("set_nickname", { cameraId: editingNickname, nickname });
+      showNicknameForm(null);
+      await loadCameras();
+      say(nickname ? t('Nickname "{0}" salvato', nickname) : t("Nickname rimosso"));
+    } catch (err) {
+      say(String(err), true);
+    }
+  });
+}
+
 async function onCameraChanged() {
+  if (editingNickname !== currentCamera()) showNicknameForm(null);
   renderOtherCameras();
   await Promise.all([loadControls(), loadProfiles(), loadCameraInfo()]);
 }
@@ -339,7 +380,10 @@ async function loadCameraInfo() {
     /* non tutte le camere dichiarano i formati */
   }
   const partner = linkedPartner();
-  if (partner) parts.push(t("Collegata a {0}", cameras.find((c) => c.id === partner)?.name ?? t("un'altra camera")));
+  if (partner) {
+    const linked = cameras.find((c) => c.id === partner);
+    parts.push(t("Collegata a {0}", linked ? cameraLabel(linked) : t("un'altra camera")));
+  }
   info.textContent = parts.join(" · ");
 }
 
@@ -357,14 +401,7 @@ function renderOtherCameras() {
   card.hidden = others.length === 0;
   const select = $<HTMLSelectElement>("other-camera");
   const keep = select.value;
-  select.replaceChildren(
-    ...others.map((c) => {
-      const o = document.createElement("option");
-      o.value = c.id;
-      o.textContent = c.name;
-      return o;
-    }),
-  );
+  select.replaceChildren(...others.map(cameraOption));
   const partner = linkedPartner();
   if (partner && others.some((c) => c.id === partner)) select.value = partner;
   else if (others.some((c) => c.id === keep)) select.value = keep;
@@ -727,7 +764,7 @@ function renderApiExamples() {
     `${base}/profile/${encodeURIComponent(first)}`,
     `${base}/profiles`,
     `${base}/cameras`,
-    `${base}/set?camera=<id>&control=brightness&value=0`,
+    `${base}/set?camera=<${t("id o nickname")}>&control=brightness&value=0`,
   ].join("\n");
   $("api-examples").style.opacity = settings.api_enabled ? "1" : "0.5";
 }
@@ -808,6 +845,7 @@ async function init() {
   wireLanguage();
   wireUpdates();
   wire();
+  wireNickname();
   settings = await invoke<Settings>("get_settings");
   $<HTMLSelectElement>("pref-rewrite").value = String(settings.rewrite_interval_secs);
   $<HTMLSelectElement>("pref-readauto").value = String(settings.read_auto_interval_secs);

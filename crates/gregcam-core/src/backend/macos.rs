@@ -112,11 +112,28 @@ fn camera_id(c: &GcCamera) -> String {
     format!("usb:{:04x}:{:04x}:{tail}", c.vendor_id, c.product_id)
 }
 
+/// Gli id delle camere, nello stesso ordine. Alcuni modelli hanno lo stesso
+/// seriale su ogni esemplare: in quel caso si aggiunge la porta USB.
+fn camera_ids(cams: &[GcCamera]) -> Vec<String> {
+    let ids: Vec<String> = cams.iter().map(camera_id).collect();
+    ids.iter()
+        .zip(cams)
+        .map(|(id, c)| {
+            if ids.iter().filter(|other| *other == id).count() > 1 {
+                format!("{id}:loc{:08x}", c.location)
+            } else {
+                id.clone()
+            }
+        })
+        .collect()
+}
+
 fn location(camera_id: &str) -> Result<u32> {
-    raw_cameras()?
+    let cams = raw_cameras()?;
+    camera_ids(&cams)
         .iter()
-        .find(|c| self::camera_id(c) == camera_id)
-        .map(|c| c.location)
+        .position(|id| id == camera_id)
+        .map(|i| cams[i].location)
         .ok_or_else(|| Error::CameraNotFound(camera_id.into()))
 }
 
@@ -200,10 +217,12 @@ fn info_for(loc: u32, id: ControlId) -> Option<ControlInfo> {
 }
 
 pub fn list_cameras() -> Result<Vec<CameraInfo>> {
-    Ok(raw_cameras()?
-        .iter()
-        .map(|c| CameraInfo {
-            id: camera_id(c),
+    let cams = raw_cameras()?;
+    Ok(camera_ids(&cams)
+        .into_iter()
+        .zip(&cams)
+        .map(|(id, c)| CameraInfo {
+            id,
             name: {
                 let n = cstring(&c.name);
                 if n.is_empty() { "Webcam USB".into() } else { n }

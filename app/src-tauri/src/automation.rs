@@ -190,7 +190,7 @@ fn handle(app: &AppHandle, state: &AppState, url: &str) -> (u16, serde_json::Val
                     "GET /profiles",
                     "GET /profile/<nome>",
                     "GET /cameras",
-                    "GET /set?camera=<id>&control=<controllo>&value=<valore>"
+                    "GET /set?camera=<id o nickname>&control=<controllo>&value=<valore>"
                 ]
             }),
         ),
@@ -204,7 +204,7 @@ fn handle(app: &AppHandle, state: &AppState, url: &str) -> (u16, serde_json::Val
             }
         }
         ["cameras"] => match core::list_cameras() {
-            Ok(c) => (200, json!({ "cameras": c })),
+            Ok(c) => (200, json!({ "cameras": crate::camera_views(state, c) })),
             Err(e) => (500, json!({ "ok": false, "error": e.to_string() })),
         },
         ["set"] => {
@@ -218,7 +218,8 @@ fn handle(app: &AppHandle, state: &AppState, url: &str) -> (u16, serde_json::Val
             let Ok(v) = val.parse::<i64>() else {
                 return (400, json!({ "ok": false, "error": "value deve essere un numero intero" }));
             };
-            match core::set(cam, id, v) {
+            let cam = state.0.lock().unwrap().store.resolve_camera(cam);
+            match core::set(&cam, id, v) {
                 Ok(()) => {
                     app.emit("profile-applied", ()).ok();
                     (200, json!({ "ok": true }))

@@ -16,12 +16,16 @@ fn usage() -> ExitCode {
     eprintln!(
         "uso:\n  gregcam list\n  gregcam controls <camera>\n  gregcam get <camera> <controllo>\n  \
          gregcam set <camera> <controllo> <valore>\n  gregcam apply <camera> <profilo>\n  gregcam json <camera>\n  gregcam modes <camera>\n  gregcam copy <da> <a>\n\n\
-         <camera> e l'id mostrato da `list` oppure il suo numero (0, 1, ...)"
+         <camera> e l'id mostrato da `list`, il suo numero (0, 1, ...) o il nickname dato nell'app"
     );
     ExitCode::from(2)
 }
 
 fn resolve_camera(arg: &str) -> Result<String, String> {
+    let by_nickname = ProfileStore::load().unwrap_or_default().resolve_camera(arg);
+    if by_nickname != arg {
+        return Ok(by_nickname);
+    }
     let cams = core::list_cameras().map_err(|e| e.to_string())?;
     if let Ok(i) = arg.parse::<usize>() {
         return cams.get(i).map(|c| c.id.clone()).ok_or(format!("nessuna camera numero {i}"));
@@ -43,12 +47,14 @@ fn run(args: &[String]) -> Result<(), String> {
             if cams.is_empty() {
                 println!("Nessuna webcam trovata.");
             }
+            let store = ProfileStore::load().unwrap_or_default();
             for (i, c) in cams.iter().enumerate() {
                 let ids = match (c.vendor_id, c.product_id) {
                     (Some(v), Some(p)) => format!(" [{v:04x}:{p:04x}]"),
                     _ => String::new(),
                 };
-                println!("{i}: {}{ids}\n   {}", c.name, c.id);
+                let nickname = store.nickname(&c.id).map(|n| format!("{n} - ")).unwrap_or_default();
+                println!("{i}: {nickname}{}{ids}\n   {}", c.name, c.id);
             }
         }
         ["controls", cam] => {

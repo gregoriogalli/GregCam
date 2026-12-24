@@ -10,7 +10,15 @@
     <header>
       <select id="camera" aria-label="Camera"></select>
       <button id="refresh" class="icon" title="Aggiorna elenco camere" aria-label="Aggiorna">⟳</button>
+      <button id="nickname-edit" class="icon" title="Nickname della camera" aria-label="Nickname della camera" aria-expanded="false" aria-controls="nickname-form">✎</button>
     </header>
+    <form id="nickname-form" class="nickname" hidden>
+      <div class="row">
+        <input id="nickname" type="text" maxlength="40" placeholder="Nickname, es. Camera sinistra" aria-label="Nickname della camera" />
+        <button type="submit" class="primary">Salva</button>
+      </div>
+      <p class="hint">Serve a distinguere webcam simili. Lascia vuoto per tornare al nome originale. Se la webcam non ha un numero di serie, il nickname resta legato alla porta USB.</p>
+    </form>
     <div id="camera-info" class="camera-info"></div>
     <nav id="tabs" role="tablist">
       <button data-tab="image" class="active" role="tab">Immagine</button>
