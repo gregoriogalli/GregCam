@@ -154,30 +154,62 @@ fn cstr(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&bytes[..end]).trim().to_string()
 }
 
-/// Legge vendor e product id da sysfs, se la camera e USB.
-fn usb_ids(dev: &Path) -> (Option<u16>, Option<u16>) {
-    let Some(name) = dev.file_name() else { return (None, None) };
+/// Dati USB della camera letti da sysfs; vuoti se non e USB.
+#[derive(Default, Clone)]
+struct UsbInfo {
+    vendor_id: Option<u16>,
+    product_id: Option<u16>,
+    serial: Option<String>,
+    /// Cartella sysfs del dispositivo: diversa per ogni camera fisica.
+    port: Option<PathBuf>,
+}
+
+impl UsbInfo {
+    /// Altra camera fisica, stesso modello e stesso seriale (o nessuno):
+    /// per udev sono indistinguibili e si contendono lo stesso link by-id.
+    fn is_twin_of(&self, other: &UsbInfo) -> bool {
+        self.vendor_id.is_some()
+            && self.vendor_id == other.vendor_id
+            && self.product_id == other.product_id
+            && self.serial == other.serial
+            && self.port != other.port
+    }
+}
+
+fn usb_info(dev: &Path) -> UsbInfo {
+    let Some(name) = dev.file_name() else { return UsbInfo::default() };
     let base = PathBuf::from("/sys/class/video4linux").join(name).join("device/..");
     let read = |f: &str| {
         std::fs::read_to_string(base.join(f))
             .ok()
             .and_then(|s| u16::from_str_radix(s.trim(), 16).ok())
     };
-    (read("idVendor"), read("idProduct"))
+    UsbInfo {
+        vendor_id: read("idVendor"),
+        product_id: read("idProduct"),
+        serial: std::fs::read_to_string(base.join("serial")).ok().map(|s| s.trim().to_string()),
+        port: std::fs::canonicalize(&base).ok(),
+    }
 }
 
-/// Identificativo stabile: il link in /dev/v4l/by-id se esiste, altrimenti il percorso.
-fn stable_id(dev: &Path) -> String {
-    if let Ok(entries) = std::fs::read_dir("/dev/v4l/by-id") {
-        for entry in entries.flatten() {
-            if let Ok(target) = std::fs::canonicalize(entry.path()) {
-                if target == dev {
-                    return entry.path().display().to_string();
-                }
-            }
-        }
-    }
-    dev.display().to_string()
+/// Il link a `dev` dentro `dir`; se sono piu d'uno, il primo in ordine alfabetico.
+fn link_to(dir: &str, dev: &Path) -> Option<String> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| std::fs::canonicalize(p).is_ok_and(|target| target == dev))
+        .min()
+        .map(|p| p.display().to_string())
+}
+
+/// Identificativo stabile: il link by-id (segue la camera su ogni porta) o, se
+/// c'e una gemella collegata, quello by-path (legato alla porta USB).
+fn stable_id(dev: &Path, has_twin: bool) -> String {
+    let by_id = if has_twin { None } else { link_to("/dev/v4l/by-id", dev) };
+    by_id
+        .or_else(|| link_to("/dev/v4l/by-path", dev))
+        .unwrap_or_else(|| dev.display().to_string())
 }
 
 fn resolve(camera_id: &str) -> Result<PathBuf> {
@@ -201,7 +233,7 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
             .unwrap_or(u32::MAX)
     });
 
-    let mut cameras = Vec::new();
+    let mut found: Vec<(PathBuf, String, UsbInfo)> = Vec::new();
     for path in nodes {
         let Ok(file) = open(&path) else { continue };
         let mut cap = V4l2Capability::default();
@@ -217,15 +249,18 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
         if caps & V4L2_CAP_VIDEO_CAPTURE == 0 {
             continue;
         }
-        let (vendor_id, product_id) = usb_ids(&path);
-        cameras.push(CameraInfo {
-            id: stable_id(&path),
-            name: cstr(&cap.card),
-            vendor_id,
-            product_id,
-        });
+        let usb = usb_info(&path);
+        found.push((path, cstr(&cap.card), usb));
     }
-    Ok(cameras)
+    Ok(found
+        .iter()
+        .map(|(path, name, usb)| CameraInfo {
+            id: stable_id(path, found.iter().any(|(_, _, other)| usb.is_twin_of(other))),
+            name: name.clone(),
+            vendor_id: usb.vendor_id,
+            product_id: usb.product_id,
+        })
+        .collect())
 }
 
 fn query(file: &File, id: ControlId) -> Option<V4l2Queryctrl> {
@@ -412,4 +447,23 @@ pub fn video_modes(camera_id: &str) -> Result<Vec<crate::VideoMode>> {
         }
     }
     Ok(modes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn usb(product: u16, serial: Option<&str>, port: &str) -> UsbInfo {
+        UsbInfo { vendor_id: Some(0x1b3f), product_id: Some(product), serial: serial.map(Into::into), port: Some(port.into()) }
+    }
+
+    #[test]
+    fn twins_are_same_model_and_serial_on_another_port() {
+        let cam = usb(1, None, "1-1");
+        assert!(cam.is_twin_of(&usb(1, None, "1-2")));
+        assert!(!cam.is_twin_of(&usb(1, None, "1-1"))); // secondo nodo video della stessa camera
+        assert!(!cam.is_twin_of(&usb(2, None, "1-2")));
+        assert!(!usb(1, Some("A"), "1-1").is_twin_of(&usb(1, Some("B"), "1-2")));
+        assert!(!UsbInfo::default().is_twin_of(&UsbInfo::default()));
+    }
 }

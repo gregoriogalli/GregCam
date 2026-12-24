@@ -7,6 +7,7 @@ Regola i controlli hardware della webcam (esposizione, guadagno, fuoco, bilancia
 ## Cosa fa
 
 - Mostra solo i controlli che la camera supporta davvero, con unità leggibili (secondi, kelvin).
+- **Nickname per camera** (pulsante ✎): per distinguere webcam uguali o simili. Vale anche nei comandi per OBS e Stream Deck (`/set?camera=Sinistra&...`).
 - **Profili per camera**: salva, aggiorna, elimina, ripristina i valori di fabbrica.
 - **Riapplica da solo il profilo** quando la camera si ricollega, il computer esce dallo stop o, se vuoi, a intervalli regolari, per le camere che tornano ai default.
 - Legge i valori che la camera sceglie in automatico, per partire da lì e passare al manuale.

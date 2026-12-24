@@ -39,6 +39,13 @@ const EN: Record<string, string> = {
   "Camera": "Camera",
   "Aggiorna elenco camere": "Refresh camera list",
   "Aggiorna": "Refresh",
+  "Nickname della camera": "Camera nickname",
+  "Nickname, es. Camera sinistra": "Nickname, e.g. Left camera",
+  "Serve a distinguere webcam simili. Lascia vuoto per tornare al nome originale. Se la webcam non ha un numero di serie, il nickname resta legato alla porta USB.":
+    "Tells similar webcams apart. Leave empty to go back to the original name. If the webcam has no serial number, the nickname stays tied to the USB port.",
+  "Nickname \"{0}\" salvato": "Nickname \"{0}\" saved",
+  "Nickname rimosso": "Nickname removed",
+  "id o nickname": "id or nickname",
   "Immagine": "Image",
   "Ottica": "Optics",
   "Profili": "Profiles",
@@ -194,6 +201,7 @@ export function translatePage() {
 const EN_ERRORS: [RegExp, string][] = [
   [/camera non trovata/g, "camera not found"],
   [/controllo non supportato da questa camera/g, "control not supported by this camera"],
+  [/nickname già usato da un'altra camera collegata/g, "nickname already used by another connected camera"],
   [/permesso negato/g, "permission denied"],
   [/errore del sistema/g, "system error"],
   [/errore di lettura o scrittura file/g, "file read or write error"],

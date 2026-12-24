@@ -50,9 +50,35 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> core::Result<T> + Send 
     tauri::async_runtime::spawn_blocking(f).await.map_err(err)?.map_err(err)
 }
 
+/// Una camera con il nickname scelto dall'utente, se c'e.
+#[derive(Serialize)]
+struct CameraView {
+    #[serde(flatten)]
+    info: CameraInfo,
+    nickname: Option<String>,
+}
+
+fn camera_views(state: &AppState, cameras: Vec<CameraInfo>) -> Vec<CameraView> {
+    let inner = state.0.lock().unwrap();
+    cameras
+        .into_iter()
+        .map(|info| CameraView { nickname: inner.store.nickname(&info.id).map(Into::into), info })
+        .collect()
+}
+
 #[tauri::command]
-async fn list_cameras() -> CmdResult<Vec<CameraInfo>> {
-    blocking(core::list_cameras).await
+async fn list_cameras(state: State<'_, AppState>) -> CmdResult<Vec<CameraView>> {
+    let cameras = blocking(core::list_cameras).await?;
+    Ok(camera_views(&state, cameras))
+}
+
+/// Da un nickname alla camera; vuoto lo toglie.
+#[tauri::command]
+async fn set_nickname(state: State<'_, AppState>, camera_id: String, nickname: String) -> CmdResult<()> {
+    let connected = blocking(core::list_cameras).await?;
+    let mut inner = state.0.lock().unwrap();
+    inner.store.set_nickname(&camera_id, &nickname, &connected).map_err(err)?;
+    inner.store.save().map_err(err)
 }
 
 #[tauri::command]
@@ -419,6 +445,7 @@ pub fn run() {
         .manage(state.clone())
         .invoke_handler(tauri::generate_handler![
             list_cameras,
+            set_nickname,
             get_controls,
             get_video_modes,
             set_control,

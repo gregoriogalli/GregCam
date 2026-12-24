@@ -1,7 +1,7 @@
 //! Profili: insiemi di valori salvati per una camera, in un file JSON nella
 //! cartella di configurazione dell'utente.
 
-use crate::{ControlId, Result};
+use crate::{CameraInfo, ControlId, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -126,6 +126,9 @@ pub struct ProfileStore {
     pub profiles: Vec<Profile>,
     #[serde(default)]
     pub settings: Settings,
+    /// Nome scelto dall'utente per ogni camera: id -> nickname.
+    #[serde(default)]
+    pub nicknames: BTreeMap<String, String>,
     #[serde(skip)]
     path: Option<PathBuf>,
 }
@@ -161,6 +164,38 @@ impl ProfileStore {
         std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         std::fs::rename(tmp, path)?;
         Ok(())
+    }
+
+    pub fn nickname(&self, camera_id: &str) -> Option<&str> {
+        self.nicknames.get(camera_id).map(String::as_str)
+    }
+
+    /// Da il nickname alla camera; vuoto lo toglie. Due camere collegate non
+    /// possono avere lo stesso; se lo aveva una camera non collegata (es. la
+    /// stessa webcam su un'altra porta USB) passa a questa.
+    pub fn set_nickname(&mut self, camera_id: &str, nickname: &str, connected: &[CameraInfo]) -> Result<()> {
+        let nickname = nickname.trim();
+        if nickname.is_empty() {
+            self.nicknames.remove(camera_id);
+            return Ok(());
+        }
+        let same = |n: &str| n.to_lowercase() == nickname.to_lowercase();
+        if self.nicknames.iter().any(|(id, n)| id != camera_id && same(n) && connected.iter().any(|c| c.id == *id)) {
+            return Err(crate::Error::NicknameInUse);
+        }
+        self.nicknames.retain(|_, n| !same(n));
+        self.nicknames.insert(camera_id.into(), nickname.into());
+        Ok(())
+    }
+
+    /// Accetta un id o un nickname e restituisce l'id.
+    pub fn resolve_camera(&self, id_or_nickname: &str) -> String {
+        let wanted = id_or_nickname.trim().to_lowercase();
+        self.nicknames
+            .iter()
+            .find(|(_, n)| n.to_lowercase() == wanted)
+            .map(|(id, _)| id.clone())
+            .unwrap_or_else(|| id_or_nickname.to_string())
     }
 
     pub fn for_camera<'a>(&'a self, camera_id: &'a str) -> impl Iterator<Item = &'a Profile> + 'a {
@@ -234,6 +269,33 @@ mod tests {
         let loaded = ProfileStore::load_from(path).unwrap();
         assert_eq!(loaded.profiles, s.profiles);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    fn camera(id: &str) -> CameraInfo {
+        CameraInfo { id: id.into(), name: "WEB CAM".into(), vendor_id: None, product_id: None }
+    }
+
+    #[test]
+    fn nicknames_tell_twin_cameras_apart() {
+        let both = [camera("a"), camera("b")];
+        let mut s = ProfileStore::default();
+        s.set_nickname("a", "  Sinistra ", &both).unwrap();
+        assert_eq!(s.nickname("a"), Some("Sinistra"));
+        assert!(s.set_nickname("b", "sinistra", &both).is_err());
+        assert_eq!(s.nickname("b"), None);
+        assert_eq!(s.resolve_camera("SINISTRA"), "a");
+        assert_eq!(s.resolve_camera("b"), "b");
+        // "a" scollegata: il nickname passa a "b".
+        s.set_nickname("b", "Sinistra", &both[1..]).unwrap();
+        assert_eq!((s.nickname("a"), s.nickname("b")), (None, Some("Sinistra")));
+        s.set_nickname("b", " ", &both).unwrap();
+        assert!(s.nicknames.is_empty());
+    }
+
+    #[test]
+    fn files_without_nicknames_still_load() {
+        let s: ProfileStore = serde_json::from_str(r#"{"profiles":[],"settings":{}}"#).unwrap();
+        assert!(s.nicknames.is_empty());
     }
 
     #[test]
